@@ -6,6 +6,7 @@ import {
   segmentsToPlainText,
 } from '#shared/utils/transcript'
 import { formatSessionDate, serializeSessionDateInput } from '~/utils/session-date'
+import { recapKind } from '~/utils/recaps'
 
 const workflowStepOrder = ['recordings', 'transcription', 'summary', 'suggestions', 'recap'] as const
 type WorkflowStep = (typeof workflowStepOrder)[number]
@@ -35,7 +36,7 @@ export function useSessionWorkspaceViewModel(options: {
 
   const selectedRecapKind = ref<'AUDIO' | 'VIDEO'>('AUDIO')
   const recap = computed(() => recaps.value.find((item) =>
-    (item.mimeType.startsWith('video/') ? 'VIDEO' : 'AUDIO') === selectedRecapKind.value
+    recapKind(item.mimeType) === selectedRecapKind.value
   ) ?? null)
 
   const form = reactive({

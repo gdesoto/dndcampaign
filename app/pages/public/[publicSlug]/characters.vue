@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const { publicSlug, publicCampaign, overview } = await usePublicCampaignPageContext()
+const { publicSlug, publicCampaign } = await usePublicCampaignPageContext()
 
 const {
   data: characters,
@@ -13,47 +13,29 @@ const {
 </script>
 
 <template>
-  <UMain>
-    <UPage>
-      <div class="space-y-6">
-
-        <UCard>
-          <template #header>
-            <h2 class=" type-section">Characters</h2>
-          </template>
-
-          <div v-if="pending" class="space-y-2">
-            <div class="h-10 w-full animate-pulse rounded bg-muted"></div>
-            <div class="h-10 w-full animate-pulse rounded bg-muted"></div>
-          </div>
-
-          <div v-else-if="error" class="space-y-3">
-            <p class="text-sm text-error">Characters are not available for this public campaign.</p>
-            <UButton variant="outline" @click="() => refresh()">Try again</UButton>
-          </div>
-
-          <div v-else-if="!characters?.length" class="text-sm text-muted">No public characters available.</div>
-
-          <div v-else class="space-y-3">
-            <div
-              v-for="character in characters"
-              :key="`${character.name}-${character.roleLabel || ''}`"
-              class="rounded-lg border border-default bg-elevated/20 p-3"
-            >
-              <div class="flex items-center justify-between gap-3">
-                <div>
-                  <p class="text-sm font-semibold">{{ character.name }}</p>
-                  <p v-if="character.status" class="text-xs text-muted">{{ character.status }}</p>
-                  <p v-if="character.notes" class="mt-1 text-xs text-muted">{{ character.notes }}</p>
-                </div>
-                <UBadge variant="subtle">{{ character.campaignStatus }}</UBadge>
+  <div class="min-w-0 space-y-4">
+    <CampaignPageHeader title="Characters" :count="characters?.length" />
+    <SharedResourceState :pending="pending" :error="error" :has-data="Boolean(characters)" :empty="!characters?.length" error-message="Unable to load characters." empty-message="No characters shared yet." @retry="refresh">
+      <div class="grid gap-3 sm:grid-cols-2">
+        <SharedListItemCard
+          v-for="character in characters"
+          :key="`${character.name}-${character.roleLabel || ''}`"
+        >
+          <div class="flex items-start justify-between gap-3">
+            <div class="flex min-w-0 items-start gap-3">
+              <CharacterClassAvatar :src="character.portraitUrl || undefined" :name="character.name" />
+              <div class="min-w-0 space-y-1">
+                <h2 class="uppercase text-highlighted type-record break-words">{{ character.name }}</h2>
+                <p v-if="character.roleLabel" class="text-sm italic text-muted">{{ character.roleLabel }}</p>
               </div>
             </div>
+            <UBadge :color="character.campaignStatus === 'ACTIVE' ? 'success' : 'neutral'" variant="outline" class="shrink-0">
+              {{ character.campaignStatus === 'ACTIVE' ? 'Active' : 'Inactive' }}
+            </UBadge>
           </div>
-        </UCard>
+          <p v-if="character.notes" class="mt-3 whitespace-pre-line text-sm text-muted">{{ character.notes }}</p>
+        </SharedListItemCard>
       </div>
-    </UPage>
-  </UMain>
+    </SharedResourceState>
+  </div>
 </template>
-
-

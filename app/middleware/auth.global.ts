@@ -4,7 +4,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
     return
   }
 
-  const publicRoutes = ['/', '/login', '/register']
+  const publicRoutes = ['/', '/login', '/register', '/public']
   if (publicRoutes.includes(to.path) || to.path.startsWith('/public/')) {
     return
   }

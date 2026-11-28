@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { formatSessionDate } from '~/utils/session-date'
 
-const { publicSlug, publicCampaign, overview } = await usePublicCampaignPageContext()
+const { publicSlug, publicCampaign } = await usePublicCampaignPageContext()
 
 const {
   data: sessions,
@@ -12,46 +12,20 @@ const {
   () => `public-campaign-sessions-${publicSlug.value}`,
   () => publicCampaign.getSessions(publicSlug.value)
 )
-
 </script>
 
 <template>
-  <UMain>
-    <UPage>
-      <div class="space-y-6">
-
-        <UCard>
-          <template #header>
-            <h2 class=" type-section">Sessions</h2>
-          </template>
-
-          <div v-if="pending" class="space-y-2">
-            <div class="h-10 w-full animate-pulse rounded bg-muted"></div>
-            <div class="h-10 w-full animate-pulse rounded bg-muted"></div>
-          </div>
-
-          <div v-else-if="error" class="space-y-3">
-            <p class="text-sm text-error">Sessions are not available for this public campaign.</p>
-            <UButton variant="outline" @click="() => refresh()">Try again</UButton>
-          </div>
-
-          <div v-else-if="!sessions?.length" class="text-sm text-muted">No public sessions available.</div>
-
-          <div v-else class="space-y-3">
-            <div
-              v-for="session in sessions"
-              :key="`${session.title}-${session.createdAt}`"
-              class="rounded-lg border border-default bg-elevated/20 p-3"
-            >
-              <p class="text-sm font-semibold">Session #{{ session.sessionNumber || '?' }} · {{ session.title }}</p>
-              <p class="text-xs text-muted">{{ formatSessionDate(session.playedAt) }}</p>
-              <p v-if="session.notes" class="mt-1 text-xs text-muted line-clamp-3">{{ session.notes }}</p>
-            </div>
-          </div>
-        </UCard>
-      </div>
-    </UPage>
-  </UMain>
+  <div class="min-w-0 space-y-4">
+    <CampaignPageHeader title="Sessions" :count="sessions?.length" />
+    <SharedResourceState :pending="pending" :error="error" :has-data="Boolean(sessions)" :empty="!sessions?.length" error-message="Unable to load sessions." empty-message="No sessions shared yet." @retry="refresh">
+      <SharedListItemCard
+        v-for="session in sessions"
+        :key="`${session.title}-${session.createdAt}`"
+      >
+        <p class="type-record break-words">Session #{{ session.sessionNumber || '?' }} · {{ session.title }}</p>
+        <p class="text-xs text-muted">{{ formatSessionDate(session.playedAt) }}</p>
+        <p v-if="session.notes" class="mt-1 text-xs text-muted line-clamp-3">{{ session.notes }}</p>
+      </SharedListItemCard>
+    </SharedResourceState>
+  </div>
 </template>
-
-

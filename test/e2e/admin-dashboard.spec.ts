@@ -50,7 +50,7 @@ test('admin dashboard preserves sections, direct routes, themes, and mobile navi
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   for (const mode of ['Dark', 'Light', 'System']) {
     await page.getByRole('button', { name: 'Appearance', exact: true }).click()
-    await page.getByRole('menuitemcheckbox', { name: mode, exact: true }).click()
+    await page.getByRole('radio', { name: mode, exact: true }).click()
     await expect(page.getByRole('button', { name: 'Appearance', exact: true })).toBeVisible()
   }
   await page.getByRole('button', { name: 'Account menu', exact: true }).click()

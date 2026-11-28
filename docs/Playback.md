@@ -39,8 +39,11 @@ defaults, replacing the prior custom 5/30-second buttons.
 
 ## Recap watch queues and resume
 
-The private `/campaigns/:campaignId/watch` and public `/public/:publicSlug/watch`
-pages order recaps chronologically. `?recap=:recapId` selects a specific recap
+The private `/campaigns/:campaignId/watch` page and the public Recaps tab
+(`/public/:publicSlug/recaps`) order recaps oldest first. The playlist's sort
+(`?sort=newest`) and audio/video filter (`?type=audio|video`, offered only when both
+kinds exist) also set the queue order; a playing recap the filter hides keeps
+its queue until another recap is chosen. `?recap=:recapId` selects a specific recap
 without autoplay. Without that query, the active queue's item wins, followed by
 the browser's most recently played recap, then the oldest available recap.
 An unavailable explicit ID shows an error and does not silently select another.

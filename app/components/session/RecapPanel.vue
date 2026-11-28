@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { RecordAction } from '~/types/actions'
-import { recapWatchLink } from '~/utils/recap-links'
+import { copyRecapLink, recapWatchLink } from '~/utils/recap-links'
 import type { SessionRecapRecording } from '#shared/types/session-workflow'
+import { recapKind } from '~/utils/recaps'
 
 const props = defineProps<{
   canManage?: boolean
@@ -43,7 +44,7 @@ const acceptedTypes = computed(() => props.selectedKind === 'VIDEO'
   ? 'video/mp4,video/webm,video/ogg'
   : 'audio/mpeg,audio/mp4,audio/m4a,audio/x-m4a,audio/wav,audio/x-wav,audio/webm,audio/ogg')
 const hasKind = (kind: 'AUDIO' | 'VIDEO') => props.recaps.some((item) =>
-  (item.mimeType.startsWith('video/') ? 'VIDEO' : 'AUDIO') === kind
+  recapKind(item.mimeType) === kind
 )
 const isReplaceModalOpen = ref(false)
 const cancelReplacement = useTemplateRef('cancelReplacement')
@@ -81,7 +82,7 @@ const recapActions = computed<RecordAction[]>(() => {
   return [
     ...(url ? [
       { label: 'Open playlist', icon: 'i-lucide-list-video', to: url },
-      { label: 'Copy campaign link', icon: 'i-lucide-link', action: async () => { await navigator.clipboard.writeText(new URL(url, window.location.origin).href); toast.add({ title: 'Campaign link copied', color: 'success' }) } },
+      { label: 'Copy campaign link', icon: 'i-lucide-link', action: async () => { await copyRecapLink(`/campaigns/${props.campaignId}`, recap.id); toast.add({ title: 'Campaign link copied', color: 'success' }) } },
     ] : []),
     ...(props.workflowMode && props.canManage ? [{ label: 'Replace recap', icon: 'i-lucide-refresh-cw', action: openReplaceModal }] : []),
     ...(props.workflowMode && props.canManage && props.deleteRecap ? [{ label: 'Delete', icon: 'i-lucide-trash-2', destructive: true, action: async () => {
@@ -149,7 +150,7 @@ const recapActions = computed<RecordAction[]>(() => {
       </div>
 
       <div v-if="hasRecap && recap" class="rounded-md border border-default bg-elevated/30 p-3">
-        <p class="text-xs uppercase tracking-[0.08em] text-muted">{{ recap.mimeType.startsWith('video/') ? 'Video recap' : 'Audio recap' }}</p>
+        <p class="text-xs uppercase tracking-[0.08em] text-muted">{{ recapKind(recap.mimeType) === 'VIDEO' ? 'Video recap' : 'Audio recap' }}</p>
         <div class="mt-2 grid min-w-0 gap-2 text-sm text-muted wrap-anywhere sm:grid-cols-2">
           <p><span class="text-muted">File:</span> {{ recap.filename || 'Unknown' }}</p>
           <p><span class="text-muted">Type:</span> {{ recap.mimeType || 'Unknown' }}</p>

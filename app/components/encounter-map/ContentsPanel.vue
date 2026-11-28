@@ -72,10 +72,6 @@ const addRoom = () => {
   emit('patch', [{ type: 'ADD_ROOM', floor: props.floor, ...newRoom, isSecret: false }])
   addRoomOpen.value = false
 }
-const rowClass = (selected: boolean) => [
-  'flex w-full min-w-0 items-center gap-2 rounded-md border px-3 py-2 text-left text-sm hover:bg-elevated',
-  selected ? 'border-primary bg-elevated' : 'border-default',
-]
 </script>
 
 <template>
@@ -102,51 +98,51 @@ const rowClass = (selected: boolean) => [
       </div>
       <ul class="space-y-1.5">
         <li v-for="room in floorMap.rooms" :key="room.id">
-          <button type="button" :class="rowClass(selectedRoomId === room.id)" :aria-pressed="selectedRoomId === room.id" @click="emit('select-room', room.id)">
+          <SharedSelectableRow :selected="selectedRoomId === room.id" @select="emit('select-room', room.id)">
             <span class="w-6 shrink-0 font-mono text-xs text-muted">{{ room.roomNumber }}</span>
             <span class="min-w-0 flex-1 truncate">{{ roomName(room.id) }}</span>
             <UBadge v-if="room.isSecret" color="warning" variant="subtle" size="sm">Secret</UBadge>
             <span class="shrink-0 text-xs tabular-nums text-muted">{{ room.width }} × {{ room.height }}</span>
-          </button>
+          </SharedSelectableRow>
         </li>
       </ul>
     </template>
 
     <ul v-else-if="section === 'corridors'" class="space-y-1.5 text-sm">
-      <li v-for="corridor in floorMap.corridors" :key="corridor.id" class="flex items-center gap-2 rounded-md border border-default px-3 py-2">
+      <li v-for="corridor in floorMap.corridors" :key="corridor.id" class="flex items-center gap-2 border-l-2 border-transparent px-3 py-2">
         <span class="min-w-0 flex-1 truncate">{{ roomName(corridor.fromRoomId) }} → {{ roomName(corridor.toRoomId) }}</span>
         <UBadge v-if="corridor.kind === 'BRIDGE'" color="neutral" variant="subtle" size="sm">Bridge</UBadge>
       </li>
     </ul>
 
     <ul v-else-if="section === 'doors'" class="space-y-1.5">
-      <li v-for="door in floorMap.doors" :key="door.id" class="flex items-center gap-1">
-        <button type="button" :class="rowClass(selectedMarker?.id === door.id)" :aria-pressed="selectedMarker?.id === door.id" @click="emit('select-marker', { kind: 'door', id: door.id })">
+      <li v-for="door in floorMap.doors" :key="door.id">
+        <SharedSelectableRow :selected="selectedMarker?.id === door.id" @select="emit('select-marker', { kind: 'door', id: door.id })">
           <span class="min-w-0 flex-1 truncate">{{ doorRooms(door.corridorId) }}</span>
           <UBadge v-if="door.isLocked" color="neutral" variant="subtle" size="sm">Locked</UBadge>
           <UBadge v-if="door.isSecret" color="warning" variant="subtle" size="sm">Secret</UBadge>
-        </button>
-        <template v-if="canWrite">
-          <UTooltip :text="door.isLocked ? 'Unlock door' : 'Lock door'">
-            <UButton
-              size="sm" color="neutral" variant="ghost" :icon="door.isLocked ? 'i-lucide-lock' : 'i-lucide-lock-open'"
-              :aria-label="`Locked door: ${doorRooms(door.corridorId)}`" :aria-pressed="door.isLocked" :disabled="busy"
-              @click="emit('patch', [{ type: 'TOGGLE_DOOR_LOCK', doorId: door.id }])"
-            />
-          </UTooltip>
-          <UTooltip :text="door.isSecret ? 'Reveal door' : 'Make secret'">
-            <UButton
-              size="sm" color="neutral" variant="ghost" :icon="door.isSecret ? 'i-lucide-eye-off' : 'i-lucide-eye'"
-              :aria-label="`Secret door: ${doorRooms(door.corridorId)}`" :aria-pressed="door.isSecret" :disabled="busy"
-              @click="emit('patch', [{ type: 'TOGGLE_DOOR_SECRET', doorId: door.id }])"
-            />
-          </UTooltip>
-        </template>
+          <template v-if="canWrite" #actions>
+            <UTooltip :text="door.isLocked ? 'Unlock door' : 'Lock door'">
+              <UButton
+                size="sm" color="neutral" variant="ghost" :icon="door.isLocked ? 'i-lucide-lock' : 'i-lucide-lock-open'"
+                :aria-label="`Locked door: ${doorRooms(door.corridorId)}`" :aria-pressed="door.isLocked" :disabled="busy"
+                @click="emit('patch', [{ type: 'TOGGLE_DOOR_LOCK', doorId: door.id }])"
+              />
+            </UTooltip>
+            <UTooltip :text="door.isSecret ? 'Reveal door' : 'Make secret'">
+              <UButton
+                size="sm" color="neutral" variant="ghost" :icon="door.isSecret ? 'i-lucide-eye-off' : 'i-lucide-eye'"
+                :aria-label="`Secret door: ${doorRooms(door.corridorId)}`" :aria-pressed="door.isSecret" :disabled="busy"
+                @click="emit('patch', [{ type: 'TOGGLE_DOOR_SECRET', doorId: door.id }])"
+              />
+            </UTooltip>
+          </template>
+        </SharedSelectableRow>
       </li>
     </ul>
 
     <ul v-else-if="section === 'zones'" class="space-y-1.5 text-sm">
-      <li v-for="zone in floorMap.zones" :key="zone.id" class="flex items-center gap-2 rounded-md border border-default px-3 py-2">
+      <li v-for="zone in floorMap.zones" :key="zone.id" class="flex items-center gap-2 border-l-2 border-transparent px-3 py-2">
         <UBadge :color="zone.type === 'HAZARD' ? 'error' : zone.type === 'SAFE' ? 'success' : 'neutral'" variant="subtle" size="sm">{{ titleCase(zone.type) }}</UBadge>
         <span class="min-w-0 flex-1 truncate">{{ zone.label }}</span>
         <span class="text-xs tabular-nums text-muted">{{ zone.cells.length }} cells</span>
@@ -154,21 +150,23 @@ const rowClass = (selected: boolean) => [
     </ul>
 
     <ul v-else class="space-y-1.5">
-      <li v-for="item in pinnable" :key="item.id" class="flex items-center gap-1">
-        <button type="button" :class="rowClass(selectedMarker?.id === item.id)" :aria-pressed="selectedMarker?.id === item.id" @click="emit('select-marker', { kind: item.kind, id: item.id })">
+      <li v-for="item in pinnable" :key="item.id">
+        <SharedSelectableRow :selected="selectedMarker?.id === item.id" @select="emit('select-marker', { kind: item.kind, id: item.id })">
           <span class="min-w-0 flex-1">
             <span class="block truncate">{{ item.title }}</span>
             <span class="block truncate text-xs text-muted">{{ item.detail }}</span>
           </span>
           <UBadge color="neutral" variant="subtle" size="sm">{{ titleCase(item.badge) }}</UBadge>
-        </button>
-        <UTooltip v-if="canWrite" :text="item.isLocked ? 'Pinned: kept when regenerating' : 'Pin to keep when regenerating'">
-          <UButton
-            size="sm" :color="item.isLocked ? 'primary' : 'neutral'" variant="ghost" :icon="item.isLocked ? 'i-lucide-pin' : 'i-lucide-pin-off'"
-            :aria-label="`Pin ${item.title}`" :aria-pressed="item.isLocked" :disabled="busy"
-            @click="emit('patch', [{ type: 'TOGGLE_LOCK', entityType: item.entityType, entityId: item.id }])"
-          />
-        </UTooltip>
+          <template v-if="canWrite" #actions>
+            <UTooltip :text="item.isLocked ? 'Pinned: kept when regenerating' : 'Pin to keep when regenerating'">
+              <UButton
+                size="sm" :color="item.isLocked ? 'primary' : 'neutral'" variant="ghost" :icon="item.isLocked ? 'i-lucide-pin' : 'i-lucide-pin-off'"
+                :aria-label="`Pin ${item.title}`" :aria-pressed="item.isLocked" :disabled="busy"
+                @click="emit('patch', [{ type: 'TOGGLE_LOCK', entityType: item.entityType, entityId: item.id }])"
+              />
+            </UTooltip>
+          </template>
+        </SharedSelectableRow>
       </li>
     </ul>
 

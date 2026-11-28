@@ -1,5 +1,6 @@
 import type { Ref } from 'vue'
 import type { SessionRecapRecording } from '#shared/types/session-workflow'
+import { recapKind } from '~/utils/recaps'
 import { artifactStreamUrl } from '~/utils/artifact'
 
 type UseSessionRecapOptions = {
@@ -23,7 +24,7 @@ export function useSessionRecap(options: UseSessionRecapOptions) {
     const source = player.state.value.source
     return Boolean(recap && source && source.id === recap.id
       && source.src === artifactStreamUrl(recap.artifactId)
-      && source.kind === (recap.mimeType.startsWith('video/') ? 'VIDEO' : 'AUDIO'))
+      && source.kind === recapKind(recap.mimeType))
   })
   const recapPlaybackLoading = computed(() => matchesCurrentRecap.value && player.state.value.autoplay)
   const recapPlaying = computed(() => matchesCurrentRecap.value && player.state.value.isPlaying && player.state.value.presentation === 'global')
@@ -41,7 +42,7 @@ export function useSessionRecap(options: UseSessionRecapOptions) {
   const uploadRecap = async () => {
     if (!recapFile.value || recapBusy.value) return
     recapError.value = ''
-    const fileKind = recapFile.value.type.startsWith('video/') ? 'VIDEO' : 'AUDIO'
+    const fileKind = recapKind(recapFile.value.type)
     if (fileKind !== options.selectedRecapKind.value) {
       recapError.value = `Choose ${options.selectedRecapKind.value === 'AUDIO' ? 'an audio' : 'a video'} file for this recap.`
       return
@@ -67,7 +68,7 @@ export function useSessionRecap(options: UseSessionRecapOptions) {
   const loadRecapPlayback = () => {
     if (!options.recap.value || recapBusy.value) return
     const { id, artifactId, filename, mimeType } = options.recap.value
-    const kind = mimeType.startsWith('video/') ? 'VIDEO' : 'AUDIO'
+    const kind = recapKind(mimeType)
 
     return player.playSource(
       {
@@ -86,7 +87,7 @@ export function useSessionRecap(options: UseSessionRecapOptions) {
     if (!options.recap.value || recapBusy.value) return
     const { id, artifactId, mimeType } = options.recap.value
     const deletedSrc = artifactStreamUrl(artifactId)
-    const deletedKind = mimeType.startsWith('video/') ? 'VIDEO' : 'AUDIO'
+    const deletedKind = recapKind(mimeType)
     recapDeleteError.value = ''
     recapDeleting.value = true
     try {
