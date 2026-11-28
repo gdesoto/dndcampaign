@@ -10,7 +10,7 @@ type DirectoryItem = {
 }
 
 defineProps<{
-  title: string
+  title?: string
   description?: string
   campaigns: DirectoryItem[] | null | undefined
   loading?: boolean
@@ -31,7 +31,7 @@ function formatUpdatedAt(dateStr: string) {
 
 <template>
   <UCard>
-    <template #header>
+    <template v-if="title" #header>
       <div>
         <h2 class="uppercase text-highlighted type-section">
           {{ title }}

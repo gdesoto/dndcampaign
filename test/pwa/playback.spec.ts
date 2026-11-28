@@ -134,7 +134,7 @@ test('plays private/public media with one persistent player, captions, resume, q
     const publicPage = await anonymous.newPage()
     publicPage.on('pageerror', error => runtimeErrors.push(error.message))
     const base = new URL(page.url()).origin
-    await publicPage.goto(`${base}/public/${publicSlug}/watch?recap=${recaps[1]!.id}`)
+    await publicPage.goto(`${base}/public/${publicSlug}/recaps?recap=${recaps[1]!.id}`)
     await expect(publicPage.locator('video-neutral-skin')).toBeVisible()
     await publicPage.locator('video-neutral-skin').getByRole('button', { name: 'Play', exact: true }).first().click()
     await publicPage.waitForFunction(() => !document.querySelector('video')!.paused)

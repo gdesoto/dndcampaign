@@ -20,7 +20,7 @@ type PublicQuest = {
   createdAt: string
 }
 
-const { publicSlug, publicCampaign, overview } = await usePublicCampaignPageContext()
+const { publicSlug, publicCampaign } = await usePublicCampaignPageContext()
 
 const {
   data: quests,
@@ -65,50 +65,27 @@ const getExpirationLabel = (quest: PublicQuest) => {
 </script>
 
 <template>
-  <UMain>
-    <UPage>
-      <div class="space-y-6">
-
-        <UCard>
-          <template #header>
-            <h2 class=" type-section">Quests</h2>
-          </template>
-
-          <div v-if="pending" class="space-y-2">
-            <div class="h-10 w-full animate-pulse rounded bg-muted"></div>
-            <div class="h-10 w-full animate-pulse rounded bg-muted"></div>
-          </div>
-
-          <div v-else-if="error" class="space-y-3">
-            <p class="text-sm text-error">Quests are not available for this public campaign.</p>
-            <UButton variant="outline" @click="() => refresh()">Try again</UButton>
-          </div>
-
-          <div v-else-if="!quests?.length" class="text-sm text-muted">No public quests available.</div>
-
-          <div v-else class="space-y-3">
-            <div
-              v-for="quest in quests"
-              :key="quest.id"
-              class="rounded-lg border border-default bg-elevated/20 p-3"
-            >
-              <div class="flex flex-wrap items-center gap-2">
-                <p class="text-sm font-semibold">{{ quest.title }}</p>
-                <UBadge :color="questStatusColor(quest.status as any)" variant="soft">{{ statusLabelMap[quest.status] }}</UBadge>
-                <UBadge color="neutral" variant="outline">{{ typeLabelMap[quest.type] }}</UBadge>
-                <UBadge color="neutral" variant="soft">{{ trackLabelMap[quest.track] }}</UBadge>
-              </div>
-              <p v-if="quest.description" class="mt-1 text-xs text-muted">{{ quest.description }}</p>
-              <div class="mt-2 grid gap-1 text-xs text-muted md:grid-cols-2">
-                <p>Source: {{ getSourceLabel(quest) }}</p>
-                <p v-if="quest.reward">Reward: {{ quest.reward }}</p>
-                <p v-if="getExpirationLabel(quest)">Expires: {{ getExpirationLabel(quest) }}</p>
-              </div>
-              <p v-if="quest.progressNotes" class="mt-2 text-xs text-muted line-clamp-3">{{ quest.progressNotes }}</p>
-            </div>
-          </div>
-        </UCard>
-      </div>
-    </UPage>
-  </UMain>
+  <div class="min-w-0 space-y-4">
+    <CampaignPageHeader title="Quests" :count="quests?.length" />
+    <SharedResourceState :pending="pending" :error="error" :has-data="Boolean(quests)" :empty="!quests?.length" error-message="Unable to load quests." empty-message="No quests shared yet." @retry="refresh">
+      <SharedListItemCard
+        v-for="quest in quests"
+        :key="quest.id"
+      >
+        <div class="flex flex-wrap items-center gap-2">
+          <p class="type-record break-words">{{ quest.title }}</p>
+          <UBadge :color="questStatusColor(quest.status as any)" variant="soft">{{ statusLabelMap[quest.status] }}</UBadge>
+          <UBadge color="neutral" variant="outline">{{ typeLabelMap[quest.type] }}</UBadge>
+          <UBadge color="neutral" variant="soft">{{ trackLabelMap[quest.track] }}</UBadge>
+        </div>
+        <p v-if="quest.description" class="mt-1 text-xs text-muted">{{ quest.description }}</p>
+        <div class="mt-2 grid gap-1 text-xs text-muted md:grid-cols-2">
+          <p>Source: {{ getSourceLabel(quest) }}</p>
+          <p v-if="quest.reward">Reward: {{ quest.reward }}</p>
+          <p v-if="getExpirationLabel(quest)">Expires: {{ getExpirationLabel(quest) }}</p>
+        </div>
+        <p v-if="quest.progressNotes" class="mt-2 text-xs text-muted line-clamp-3">{{ quest.progressNotes }}</p>
+      </SharedListItemCard>
+    </SharedResourceState>
+  </div>
 </template>

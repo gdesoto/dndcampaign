@@ -102,16 +102,6 @@ const copyPublicUrl = async () => {
     publicAction.error = 'Unable to copy public URL.'
   }
 }
-const publicSections = [
-  { key: 'showCharacters', label: 'Characters', icon: 'i-lucide-users' },
-  { key: 'showRecaps', label: 'Recaps', icon: 'i-lucide-headphones' },
-  { key: 'showSessions', label: 'Sessions', icon: 'i-lucide-scroll-text' },
-  { key: 'showGlossary', label: 'Glossary', icon: 'i-lucide-book-open' },
-  { key: 'showQuests', label: 'Quests', icon: 'i-lucide-compass' },
-  { key: 'showMilestones', label: 'Milestones', icon: 'i-lucide-flag' },
-  { key: 'showMaps', label: 'Maps', icon: 'i-lucide-map' },
-  { key: 'showJournal', label: 'Journal', icon: 'i-lucide-notebook-pen' },
-] as const
 </script>
 
 <template>
@@ -134,7 +124,7 @@ const publicSections = [
         <UCard>
           <template #header><h2 class="type-section">Shared sections</h2><p class="text-sm text-muted">{{ publicAccessData.isEnabled ? 'Changes save immediately.' : 'Choose what to share when public access is enabled. Nothing is public yet.' }}</p></template>
           <div class="grid gap-x-6 sm:grid-cols-2">
-            <div v-for="section in publicSections" :key="section.key" class="flex items-center gap-3 border-b border-default py-4">
+            <div v-for="section in publicCampaignSections" :key="section.key" class="flex items-center gap-3 border-b border-default py-4">
               <UIcon :name="section.icon" class="size-5 shrink-0 text-muted" aria-hidden="true" />
               <USwitch :model-value="publicAccessData[section.key]" :label="section.label" :description="section.key === 'showJournal' ? 'Only entries shared with the campaign.' : undefined" :disabled="publicAction.saving || publicAction.regenerating" @update:model-value="value => updatePublicToggle(section.key, value)" />
             </div>

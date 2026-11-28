@@ -1,10 +1,19 @@
 <script setup lang="ts">
-const { publicSlug, publicCampaign, overview } = await usePublicCampaignPageContext()
-
-const searchInput = ref('')
-const search = ref<string | undefined>(undefined)
-const page = ref(1)
+const { route, publicSlug, publicCampaign } = await usePublicCampaignPageContext()
+const router = useRouter()
 const pageSize = 20
+
+// Filters and page live in the URL so Back, reloads, and shared links keep them.
+const queryValue = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : undefined)
+const filters = computed(() => ({
+  search: queryValue(route.query.search),
+  tag: queryValue(route.query.tag),
+  sessionId: queryValue(route.query.session),
+  page: Math.max(1, Number.parseInt(queryValue(route.query.page) || '1', 10) || 1),
+}))
+const withQuery = (changes: Record<string, string | number | undefined>) => ({
+  query: { ...route.query, page: undefined, ...changes },
+})
 
 const {
   data: response,
@@ -12,160 +21,104 @@ const {
   error,
   refresh,
 } = await useAsyncData(
-  () => `public-campaign-journal-${publicSlug.value}-${search.value || ''}-${page.value}`,
-  () =>
-    publicCampaign.getJournalEntries(publicSlug.value, {
-      search: search.value,
-      page: page.value,
-      pageSize,
-    })
+  () => `public-campaign-journal-${publicSlug.value}-${JSON.stringify(filters.value)}`,
+  () => publicCampaign.getJournalEntries(publicSlug.value, { ...filters.value, pageSize })
 )
 
-const applySearch = async () => {
-  page.value = 1
-  search.value = searchInput.value.trim() || undefined
-  await refresh()
-}
+const searchInput = ref(filters.value.search || '')
+watch(() => filters.value.search, (value) => { searchInput.value = value || '' })
+watch(() => filters.value.page, () => {
+  if (import.meta.client) window.scrollTo({ top: 0 })
+})
 
-const clearSearch = async () => {
-  searchInput.value = ''
-  page.value = 1
-  search.value = undefined
-  await refresh()
-}
+const isFiltered = computed(() => Boolean(filters.value.search || filters.value.tag || filters.value.sessionId))
+const sessionFilterLabel = computed(() => {
+  const session = response.value?.items.flatMap(entry => entry.sessions).find(item => item.sessionId === filters.value.sessionId)
+  if (!session) return 'Session'
+  return session.sessionNumber ? `Session ${session.sessionNumber}` : session.title
+})
 
-const previousPage = async () => {
-  if ((response.value?.pagination.page || 1) <= 1) return
-  page.value -= 1
-  await refresh()
-}
-
-const nextPage = async () => {
-  const current = response.value?.pagination.page || 1
-  const totalPages = response.value?.pagination.totalPages || 1
-  if (current >= totalPages) return
-  page.value += 1
-  await refresh()
-}
+const applySearch = () => router.push(withQuery({ search: searchInput.value.trim() || undefined }))
+const clearFilters = () => router.push({ query: {} })
 </script>
 
 <template>
-  <UMain>
-    <UPage>
-      <div class="space-y-6">
-
-        <UCard>
-          <template #header>
-            <div class="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2 class=" type-section">Journal</h2>
-                <p class="text-sm text-muted">
-                  Public journal only includes entries shared with campaign visibility.
-                </p>
-              </div>
-              <form class="flex w-full max-w-xl gap-2" @submit.prevent="applySearch">
-                <UInput
-                  v-model="searchInput"
-                  class="flex-1"
-                  placeholder="Search title, body, or tag"
-                />
-                <UButton color="primary" type="submit" variant="outline">Search</UButton>
-                <UButton
-                  v-if="search"
-                  type="button"
-                  color="neutral"
-                  variant="ghost"
-                  @click="clearSearch"
-                >
-                  Clear
-                </UButton>
-              </form>
-            </div>
-          </template>
-
-          <div v-if="pending" class="space-y-2">
-            <div class="h-16 w-full animate-pulse rounded bg-muted" />
-            <div class="h-16 w-full animate-pulse rounded bg-muted" />
-          </div>
-
-          <div v-else-if="error" class="space-y-3">
-            <p class="text-sm text-error">Journal entries are not available for this campaign.</p>
-            <UButton variant="outline" @click="() => refresh()">Try again</UButton>
-          </div>
-
-          <div v-else-if="!response?.items.length" class="text-sm text-muted">
-            No public journal entries available.
-          </div>
-
-          <div v-else class="space-y-3">
-            <article
-              v-for="entry in response.items"
-              :key="entry.id"
-              class="rounded-lg border border-default bg-elevated/20 p-4"
-            >
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <h3 class=" type-record">{{ entry.title }}</h3>
-                <p class="text-xs text-muted">
-                  {{ formatDateTime(entry.updatedAt) }}
-                </p>
-              </div>
-              <p class="mt-1 text-xs text-muted">By {{ entry.authorName }}</p>
-
-              <div v-if="entry.tags.length" class="mt-2 flex flex-wrap gap-1">
-                <UBadge
-                  v-for="tag in entry.tags"
-                  :key="`${entry.id}-${tag.id}`"
-                  color="neutral"
-                  variant="soft"
-                >
-                  {{ tag.displayLabel }}
-                </UBadge>
-              </div>
-
-              <div v-if="entry.sessions.length" class="mt-2 flex flex-wrap gap-1">
-                <UBadge
-                  v-for="session in entry.sessions"
-                  :key="`${entry.id}-${session.sessionId}`"
-                  color="primary"
-                  variant="outline"
-                >
-                  {{ session.sessionNumber ? `Session ${session.sessionNumber}` : session.title }}
-                </UBadge>
-              </div>
-
-              <MDC :value="entry.contentMarkdown" tag="article" class="prose prose-sm mt-3 max-w-none" />
-            </article>
-          </div>
-
-          <div
-            v-if="response && response.pagination.totalPages > 1"
-            class="mt-4 flex items-center justify-between gap-2"
-          >
-            <p class="text-xs text-muted">
-              Page {{ response.pagination.page }} of {{ response.pagination.totalPages }}
-            </p>
-            <div class="flex gap-2">
-              <UButton
-                variant="outline"
-                size="sm"
-                :disabled="response.pagination.page <= 1"
-                @click="previousPage"
-              >
-                Previous
-              </UButton>
-              <UButton
-                variant="outline"
-                size="sm"
-                :disabled="response.pagination.page >= response.pagination.totalPages"
-                @click="nextPage"
-              >
-                Next
-              </UButton>
-            </div>
-          </div>
-        </UCard>
+  <div class="min-w-0 space-y-4">
+    <CampaignPageHeader title="Journal" :count="response?.pagination.total" />
+    <UCard class="bg-muted">
+      <form role="search" aria-label="Search journal" class="flex flex-wrap items-end gap-2" @submit.prevent="applySearch">
+        <UFormField label="Search journal" name="journalSearch" class="min-w-0 flex-1 basis-60">
+          <UInput v-model="searchInput" icon="i-lucide-search" placeholder="Title, body, or tag" class="w-full" />
+        </UFormField>
+        <UButton type="submit" variant="outline">Search</UButton>
+      </form>
+      <div v-if="isFiltered" class="mt-3 flex flex-wrap items-center gap-2">
+        <UButton v-if="filters.search" :to="withQuery({ search: undefined })" size="xs" color="neutral" variant="soft" trailing-icon="i-lucide-x" :aria-label="`Remove search ${filters.search}`">“{{ filters.search }}”</UButton>
+        <UButton v-if="filters.tag" :to="withQuery({ tag: undefined })" size="xs" color="neutral" variant="soft" trailing-icon="i-lucide-x" :aria-label="`Remove tag filter ${filters.tag}`">Tag: {{ filters.tag }}</UButton>
+        <UButton v-if="filters.sessionId" :to="withQuery({ session: undefined })" size="xs" color="neutral" variant="soft" trailing-icon="i-lucide-x" :aria-label="`Remove session filter ${sessionFilterLabel}`">{{ sessionFilterLabel }}</UButton>
+        <UButton size="xs" color="neutral" variant="ghost" @click="clearFilters">Clear all</UButton>
       </div>
-    </UPage>
-  </UMain>
-</template>
+    </UCard>
 
+    <SharedResourceState
+      :pending="pending"
+      :error="error"
+      :has-data="Boolean(response)"
+      :empty="!response?.items.length"
+      :no-matches="isFiltered"
+      error-message="Unable to load journal entries."
+      empty-message="No journal entries shared yet."
+      @retry="refresh"
+      @clear="clearFilters"
+    >
+      <SharedListItemCard v-for="entry in response?.items" :key="entry.id">
+        <article>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="type-record">{{ entry.title }}</h2>
+            <p class="text-xs text-muted">
+              {{ formatDateTime(entry.updatedAt) }}
+            </p>
+          </div>
+          <p class="mt-1 text-xs text-muted">By {{ entry.authorName }}</p>
+
+          <div v-if="entry.tags.length || entry.sessions.length" class="mt-2 flex flex-wrap gap-1">
+            <UButton
+              v-for="tag in entry.tags"
+              :key="`${entry.id}-${tag.id}`"
+              :to="withQuery({ tag: tag.displayLabel })"
+              size="xs"
+              color="neutral"
+              variant="soft"
+              :aria-label="`Filter by tag ${tag.displayLabel}`"
+            >
+              {{ tag.displayLabel }}
+            </UButton>
+            <UButton
+              v-for="session in entry.sessions"
+              :key="`${entry.id}-${session.sessionId}`"
+              :to="withQuery({ session: session.sessionId })"
+              size="xs"
+              color="primary"
+              variant="outline"
+              icon="i-lucide-scroll-text"
+              :aria-label="`Filter by ${session.sessionNumber ? `Session ${session.sessionNumber}` : session.title}`"
+            >
+              {{ session.sessionNumber ? `Session ${session.sessionNumber}` : session.title }}
+            </UButton>
+          </div>
+
+          <MDC :value="entry.contentMarkdown" tag="div" class="prose prose-sm mt-3 max-w-none" />
+        </article>
+      </SharedListItemCard>
+
+      <div v-if="response && response.pagination.totalPages > 1" class="flex justify-center">
+        <UPagination
+          :page="response.pagination.page"
+          :total="response.pagination.total"
+          :items-per-page="response.pagination.pageSize"
+          :to="(page: number) => withQuery({ page: page > 1 ? page : undefined })"
+        />
+      </div>
+    </SharedResourceState>
+  </div>
+</template>

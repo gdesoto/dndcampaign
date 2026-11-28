@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const { publicSlug, publicCampaign, overview } = await usePublicCampaignPageContext()
+const { publicSlug, publicCampaign } = await usePublicCampaignPageContext()
 
 const {
   data: glossary,
@@ -11,69 +11,65 @@ const {
   () => publicCampaign.getGlossary(publicSlug.value)
 )
 
+const search = ref('')
 const glossaryFilter = ref<'ALL' | 'PC' | 'NPC' | 'ITEM' | 'LOCATION'>('ALL')
 
+const typeLabels: Record<string, string> = { PC: 'PC', NPC: 'NPC', ITEM: 'Item', LOCATION: 'Location' }
 const glossaryFilterOptions = [
   { label: 'All', value: 'ALL' },
-  { label: 'PC', value: 'PC' },
-  { label: 'NPC', value: 'NPC' },
-  { label: 'Item', value: 'ITEM' },
-  { label: 'Location', value: 'LOCATION' },
+  ...Object.entries(typeLabels).map(([value, label]) => ({ label, value })),
 ]
 
+const isFiltered = computed(() => Boolean(search.value.trim()) || glossaryFilter.value !== 'ALL')
 const filteredGlossary = computed(() => {
-  if (!glossary.value) return []
-  if (glossaryFilter.value === 'ALL') return glossary.value
-  return glossary.value.filter((entry) => entry.type === glossaryFilter.value)
+  const term = search.value.trim().toLowerCase()
+  return (glossary.value || []).filter(entry =>
+    (glossaryFilter.value === 'ALL' || entry.type === glossaryFilter.value)
+    && (!term || [entry.name, entry.aliases, entry.description].some(text => text?.toLowerCase().includes(term))),
+  )
 })
+
+const clearFilters = () => {
+  search.value = ''
+  glossaryFilter.value = 'ALL'
+}
 </script>
 
 <template>
-  <UMain>
-    <UPage>
-      <div class="space-y-6">
-
-        <UCard>
-          <template #header>
-            <div class="flex flex-wrap items-center justify-between gap-3">
-              <h2 class=" type-section">Glossary</h2>
-              <USelect aria-label="Entry type" v-model="glossaryFilter" :items="glossaryFilterOptions" class="w-40" />
-            </div>
-          </template>
-
-          <div v-if="pending" class="space-y-2">
-            <div class="h-10 w-full animate-pulse rounded bg-muted"></div>
-            <div class="h-10 w-full animate-pulse rounded bg-muted"></div>
-          </div>
-
-          <div v-else-if="error" class="space-y-3">
-            <p class="text-sm text-error">Glossary is not available for this public campaign.</p>
-            <UButton variant="outline" @click="() => refresh()">Try again</UButton>
-          </div>
-
-          <div v-else-if="!filteredGlossary.length" class="space-y-3 text-sm text-muted">
-            <p>{{ glossary?.length ? 'No entries match this type.' : 'No public glossary entries yet.' }}</p>
-            <UButton v-if="glossaryFilter !== 'ALL'" color="neutral" variant="outline" @click="glossaryFilter = 'ALL'">Clear filters</UButton>
-          </div>
-
-          <div v-else class="space-y-3">
-            <div
-              v-for="entry in filteredGlossary"
-              :key="`${entry.type}-${entry.name}`"
-              class="rounded-lg border border-default bg-elevated/20 p-3"
-            >
-              <div class="flex flex-wrap items-center gap-2">
-                <p class="text-sm font-semibold">{{ entry.name }}</p>
-                <UBadge variant="subtle">{{ entry.type }}</UBadge>
-              </div>
-              <p v-if="entry.aliases" class="text-xs text-muted">Aliases: {{ entry.aliases }}</p>
-              <p class="mt-1 text-xs whitespace-pre-line text-muted">{{ entry.description }}</p>
-            </div>
-          </div>
-        </UCard>
-      </div>
-    </UPage>
-  </UMain>
+  <div class="min-w-0 space-y-4">
+    <CampaignPageHeader title="Glossary" :count="glossary ? filteredGlossary.length : undefined" />
+    <UCard class="bg-muted">
+      <SharedFilterToolbar label="Filter glossary">
+        <UFormField label="Search glossary" name="glossarySearch">
+          <UInput v-model="search" placeholder="Name, alias, or description" icon="i-lucide-search" class="w-full" />
+        </UFormField>
+        <UFormField label="Type" name="glossaryType">
+          <USelect v-model="glossaryFilter" :items="glossaryFilterOptions" class="w-full" />
+        </UFormField>
+      </SharedFilterToolbar>
+    </UCard>
+    <SharedResourceState
+      :pending="pending"
+      :error="error"
+      :has-data="Boolean(glossary)"
+      :empty="!filteredGlossary.length"
+      :no-matches="Boolean(glossary?.length) && isFiltered"
+      error-message="Unable to load the glossary."
+      empty-message="No glossary entries shared yet."
+      @retry="refresh"
+      @clear="clearFilters"
+    >
+      <SharedListItemCard
+        v-for="entry in filteredGlossary"
+        :key="`${entry.type}-${entry.name}`"
+      >
+        <div class="flex flex-wrap items-center gap-2">
+          <p class="type-record break-words">{{ entry.name }}</p>
+          <UBadge variant="subtle">{{ typeLabels[entry.type] || entry.type }}</UBadge>
+        </div>
+        <p v-if="entry.aliases" class="text-xs text-muted">Aliases: {{ entry.aliases }}</p>
+        <p class="mt-1 text-xs whitespace-pre-line text-muted">{{ entry.description }}</p>
+      </SharedListItemCard>
+    </SharedResourceState>
+  </div>
 </template>
-
-

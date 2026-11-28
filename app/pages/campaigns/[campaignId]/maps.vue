@@ -497,28 +497,24 @@ const mapActions = (map: CampaignMapSummaryDto): RecordAction[] => [
           </div>
         </template>
         <div class="space-y-2">
-          <div
+          <SharedSelectableRow
             v-for="map in maps || []"
             :key="map.id"
-            class="flex w-full items-center justify-between gap-2 rounded-md border border-default bg-elevated px-3 py-2 text-left transition-colors hover:bg-muted"
-            :class="selectedMapId === map.id ? 'ring-2 ring-primary/40' : ''"
+            :selected="selectedMapId === map.id"
+            @select="selectedMapId = map.id"
           >
-            <button
-              type="button"
-              class="min-w-0 flex-1 text-left"
-              :aria-pressed="selectedMapId === map.id"
-              @click="selectedMapId = map.id"
-            >
-              <span class="flex items-center gap-2 text-sm font-semibold"><UIcon name="i-lucide-map" class="size-4 shrink-0 text-muted" aria-hidden="true" />{{ map.name }}</span>
+            <UIcon name="i-lucide-map" class="size-4 shrink-0 text-muted" aria-hidden="true" />
+            <span class="min-w-0">
+              <span class="block truncate font-semibold">{{ map.name }}</span>
               <span class="block text-xs uppercase tracking-[0.08em] text-dimmed">
                 v{{ map.importVersion }} · {{ map.status }}
               </span>
-            </button>
-            <div class="flex items-center gap-2">
+            </span>
+            <template #actions>
               <UBadge v-if="map.isPrimary" color="success" variant="subtle">Primary</UBadge>
               <SharedActionMenu :name="map.name" :items="mapActions(map)" :disabled="Boolean(deletingMapId) || savingMap || reimporting || settingPrimary" />
-            </div>
-          </div>
+            </template>
+          </SharedSelectableRow>
           <p v-if="!maps?.length" class="text-sm text-muted">No maps imported yet.</p>
           <p v-if="deleteError" class="text-sm text-error">{{ deleteError }}</p>
           <UButton

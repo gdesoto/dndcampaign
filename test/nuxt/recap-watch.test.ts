@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, ref, shallowRef } from 'vue'
+import { defineComponent, reactive, ref, shallowRef } from 'vue'
 import { flushPromises } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { useRecapWatch, type ResolveRecapPlayback, type WatchRecap } from '../../app/composables/useRecapWatch'
 import type { MediaSource, MediaQueue } from '../../app/composables/useMediaPlayer'
 import RecapLinks from '../../app/components/campaign/RecapLinks.vue'
 
-const harness = vi.hoisted(() => ({ player: null as unknown, route: null as { query: { recap: string } } | null, push: vi.fn(), replace: vi.fn() }))
+const harness = vi.hoisted(() => ({ player: null as unknown, route: null as { query: Record<string, string | undefined> } | null, push: vi.fn(), replace: vi.fn() }))
 mockNuxtImport('useMediaPlayer', () => () => harness.player)
 // Mocks also run during Nuxt startup in test-utils v4; retain the real router lifecycle.
 mockNuxtImport('useRoute', original => () => ({ ...original(), ...harness.route }))
@@ -25,7 +25,7 @@ describe('recap watch playlist', () => {
   const resolvePlayback = vi.fn<ResolveRecapPlayback>(async (id: string) => ({ url: `https://example.test/${id}.mp4` }))
   const stop = vi.fn(() => { state.value.source = null })
   const mount = async (id = 'r1', items = ref<WatchRecap[]>(recaps)) => {
-    harness.route = { query: { recap: id } }
+    harness.route = reactive({ query: { recap: id } })
     let controls!: ReturnType<typeof useRecapWatch>
     const wrapper = await mountSuspended(defineComponent({
       setup() {
@@ -39,6 +39,7 @@ describe('recap watch playlist', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    harness.replace.mockReset()
     localStorage.clear()
     state.value = { source: null, presentation: 'page', error: '', autoplay: false, playToken: 0 }
     element.value = document.createElement('audio')
@@ -74,6 +75,30 @@ describe('recap watch playlist', () => {
     items.value = []
     resolvePlayback.mockReturnValue(null)
     expect(await queue.value!.resolve('r3')).toMatchObject({ id: 'r3', src: '/api/artifacts/artifact-r3/stream' })
+  })
+
+  it('keeps sort and filter in the URL and plays the queue in that order, keeping a filtered-out current recap', async () => {
+    // Apply URL changes the way the router would.
+    harness.replace.mockImplementation(async (location: { query?: Record<string, string | undefined> }) => { if (location?.query) Object.assign(harness.route!.query, location.query) })
+    const { wrapper, controls } = await mount('r2')
+    await controls.choose('r2')
+    controls.newestFirst.value = true
+    expect(harness.replace).toHaveBeenLastCalledWith({ query: { recap: 'r2', sort: 'newest' } })
+    await flushPromises()
+    expect(queue.value?.ids).toEqual(['r3', 'r2', 'r1'])
+    expect(controls.next.value?.id).toBe('r1')
+    controls.kind.value = 'VIDEO'
+    expect(harness.replace).toHaveBeenLastCalledWith({ query: { recap: 'r2', sort: 'newest', type: 'video' } })
+    await flushPromises()
+    expect(queue.value?.ids).toEqual(['r2'])
+    controls.kind.value = 'AUDIO'
+    await flushPromises()
+    // The playing video is hidden; its queue stays until another recap is chosen.
+    expect(controls.playlist.value.map(item => item.id)).toEqual(['r3', 'r1'])
+    expect(queue.value?.ids).toEqual(['r2'])
+    expect(controls.selected.value?.id).toBe('r2')
+    expect(controls.error.value).toBe('')
+    wrapper.unmount()
   })
 
   it('shows unavailable shared IDs without selecting a different recap', async () => {
@@ -176,14 +201,14 @@ describe('recap watch playlist', () => {
     wrapper.unmount()
   })
 
-  it.each(['/public/shared-campaign', '/campaigns/c1'])('copies a stable recap link for %s', async basePath => {
+  it.each([['/public/shared-campaign', 'recaps'], ['/campaigns/c1', 'watch']])('copies a stable recap link for %s', async (basePath, page) => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
     const wrapper = await mountSuspended(RecapLinks, { props: { basePath, recapId: 'r2' } })
-    expect(wrapper.find('a').attributes('href')).toBe(`${basePath}/watch?recap=r2`)
+    expect(wrapper.find('a').attributes('href')).toBe(`${basePath}/${page}?recap=r2`)
     await wrapper.find('button').trigger('click')
     await flushPromises()
-    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}${basePath}/watch?recap=r2`)
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}${basePath}/${page}?recap=r2`)
     expect(wrapper.text()).toContain('Link copied')
     wrapper.unmount()
   })

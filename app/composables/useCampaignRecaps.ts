@@ -1,5 +1,5 @@
 import type { CampaignRecapItem } from '#shared/types/campaign-overview'
-import { sortRecapsByReverseSessionNumber } from '~/utils/recaps'
+import { recapKind, sortRecapsByReverseSessionNumber } from '~/utils/recaps'
 import { artifactStreamUrl } from '~/utils/artifact'
 import { formatDateTime } from '~/utils/date-format'
 
@@ -23,7 +23,7 @@ export const useCampaignRecaps = (
     const recap = selectedRecap.value
     const source = player.state.value.source
     return Boolean(recap && source?.id === recap.id && source.src === artifactStreamUrl(recap.artifactId)
-      && source.kind === (recap.mimeType.startsWith('video/') ? 'VIDEO' : 'AUDIO'))
+      && source.kind === recapKind(recap.mimeType))
   })
   const isRecapPlaying = computed(() => activeRecap.value && player.state.value.isPlaying)
   const recapLoading = computed(() => activeRecap.value && player.state.value.autoplay)
@@ -47,7 +47,7 @@ export const useCampaignRecaps = (
     if (recapLoading.value || recapDeleting.value) return
     const recap = recaps.value?.find(item => item.id === recapId)
     if (!recap) return
-    const kind = recap.mimeType.startsWith('video/') ? 'VIDEO' : 'AUDIO'
+    const kind = recapKind(recap.mimeType)
     selectedRecapId.value = recapId
     return player.playSource(
       {
@@ -66,7 +66,7 @@ export const useCampaignRecaps = (
     if (recapDeleting.value || recapLoading.value) return
     const recap = recaps.value?.find(item => item.id === recapId)
     const src = recap ? artifactStreamUrl(recap.artifactId) : undefined
-    const kind = recap?.mimeType.startsWith('video/') ? 'VIDEO' : 'AUDIO'
+    const kind = recapKind(recap?.mimeType)
     recapDeleteError.value = ''
     recapDeleting.value = true
     try {

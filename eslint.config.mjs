@@ -2,7 +2,8 @@
 import withNuxt from './.nuxt/eslint.config.mjs'
 
 export default withNuxt(
-  // Your custom configs here
+  // Nuxt ignores every `**/public` folder for its static dir; lint the app's public routes and components.
+  { ignores: ['!app/**/public'] },
   {
     name: 'project-overrides',
     rules: {

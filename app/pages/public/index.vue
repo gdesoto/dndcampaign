@@ -23,38 +23,25 @@ const {
 </script>
 
 <template>
-  <UMain>
-    <UPage>
-      <div class="space-y-6">
-        <UCard>
-          <div class="space-y-4">
-            <div>
-              <p class="text-xs uppercase tracking-[0.08em] text-dimmed">Public Directory</p>
-              <h1 class="mt-2 type-title">Discover public campaigns</h1>
-              <p class="text-sm text-muted">
-                Browse campaigns that owners chose to list publicly.
-              </p>
-            </div>
-            <UInput
-              v-model="search"
-              icon="i-lucide-search"
-              placeholder="Search by campaign name, system, or DM"
-            />
-          </div>
-        </UCard>
+  <div class="min-w-0 space-y-4">
+    <CampaignPageHeader title="Public campaigns" />
+    <UInput
+      v-model="search"
+      icon="i-lucide-search"
+      placeholder="Search by campaign name, system, or DM"
+      aria-label="Search public campaigns"
+      class="w-full"
+    />
 
-        <PublicCampaignDirectoryList
-          title="Directory results"
-          :campaigns="campaigns"
-          :loading="pending"
-          empty-message="No listed public campaigns match your search."
-        />
+    <PublicCampaignDirectoryList
+      :campaigns="campaigns"
+      :loading="pending"
+      empty-message="No listed public campaigns match your search."
+    />
 
-        <div class="flex justify-end">
-          <UButton variant="outline" @click="() => refresh()">Refresh</UButton>
-        </div>
-      </div>
-    </UPage>
-  </UMain>
+    <div class="flex justify-end">
+      <UButton variant="outline" @click="() => refresh()">Refresh</UButton>
+    </div>
+  </div>
 </template>
 

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { readRecapProgress } from '~/utils/recap-progress'
 import { formatSessionDate } from '~/utils/session-date'
+import { recapKind } from '~/utils/recaps'
 import type { RecordAction } from '~/types/actions'
-import { recapWatchLink } from '~/utils/recap-links'
+import { copyRecapLink, recapWatchLink } from '~/utils/recap-links'
 
 type RecapItem = {
   id: string
@@ -71,11 +72,11 @@ const recapActions = (recap: RecapItem): RecordAction[] => {
     ...(base ? [
       { label: 'Open playlist', icon: 'i-lucide-list-video', to: recapWatchLink(base, recap.id) },
       { label: 'Copy link', icon: 'i-lucide-link', action: async () => {
-        await navigator.clipboard.writeText(new URL(recapWatchLink(base, recap.id), window.location.origin).href)
+        await copyRecapLink(base, recap.id)
         toast.add({ title: 'Recap link copied', color: 'success' })
       } },
     ] : []),
-    ...(props.canDelete && props.deleteAction ? [{ label: 'Delete', icon: 'i-lucide-trash-2', destructive: true, action: () => props.deleteAction!(recap.id), confirmation: { message: `Delete the ${recap.mimeType?.startsWith('video/') ? 'video' : 'audio'} recap for ${recap.session.title}? Its file will be permanently removed.`, label: 'Delete recap' } }] : []),
+    ...(props.canDelete && props.deleteAction ? [{ label: 'Delete', icon: 'i-lucide-trash-2', destructive: true, action: () => props.deleteAction!(recap.id), confirmation: { message: `Delete the ${recapKind(recap.mimeType).toLowerCase()} recap for ${recap.session.title}? Its file will be permanently removed.`, label: 'Delete recap' } }] : []),
   ]
 }
 </script>
@@ -95,7 +96,7 @@ const recapActions = (recap: RecapItem): RecordAction[] => {
           <div class="min-w-0 flex-1 basis-48">
             <NuxtLink v-if="watchBasePath || campaignId" :to="recapWatchLink(watchBasePath || `/campaigns/${campaignId}`, recap.id)" class="type-record break-words hover:underline">{{ recap.session.title }}</NuxtLink>
             <p v-else class="type-record">{{ recap.session.title }}</p>
-            <p class="mt-1 text-xs tabular-nums text-muted">Session {{ recap.session.sessionNumber ?? '—' }} · {{ formatSessionDate(recap.session.playedAt) }} · {{ recap.mimeType?.startsWith('video/') ? 'Video' : 'Audio' }}</p>
+            <p class="mt-1 text-xs tabular-nums text-muted">Session {{ recap.session.sessionNumber ?? '—' }} · {{ formatSessionDate(recap.session.playedAt) }} · {{ recapKind(recap.mimeType) === 'VIDEO' ? 'Video' : 'Audio' }}</p>
           </div>
           <div class="flex items-center gap-2">
             <UButton size="sm" color="neutral" variant="outline" icon="i-lucide-play" :aria-label="`Play ${recap.session.title}`" :disabled="loading || deleting" :loading="loading && recap.id === selectedRecapId" @click="emit('play', recap.id)">Play</UButton>

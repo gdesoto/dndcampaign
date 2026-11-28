@@ -1,3 +1,7 @@
+import type { MediaKind } from '~/composables/useMediaPlayer'
+
+export const recapKind = (mimeType?: string | null): MediaKind => mimeType?.startsWith('video/') ? 'VIDEO' : 'AUDIO'
+
 type RecapWithSessionNumber = {
   createdAt?: string | null
   session: {

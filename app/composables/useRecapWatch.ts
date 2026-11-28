@@ -1,6 +1,6 @@
-import type { MediaSource } from '~/composables/useMediaPlayer'
+import type { MediaKind, MediaSource } from '~/composables/useMediaPlayer'
 import { readRecapProgress } from '~/utils/recap-progress'
-import { sortRecapsByReverseSessionNumber } from '~/utils/recaps'
+import { recapKind, sortRecapsByReverseSessionNumber } from '~/utils/recaps'
 import { artifactStreamUrl } from '~/utils/artifact'
 
 export type WatchRecap = {
@@ -28,9 +28,29 @@ export const useRecapWatch = (options: {
   const route = useRoute()
   const router = useRouter()
   const player = useMediaPlayer()
-  const playlist = computed(() => sortRecapsByReverseSessionNumber(options.recaps.value).reverse())
+  const chronological = computed(() => sortRecapsByReverseSessionNumber(options.recaps.value).reverse())
+  // Sort and filter live in the URL (?sort=newest, ?type=audio|video), like other filtered lists.
+  const setQuery = (changes: Record<string, string | undefined>) => router.replace({ query: { ...route.query, ...changes } })
+  const newestFirst = computed({
+    get: () => route.query.sort === 'newest',
+    set: (value: boolean) => { void setQuery({ sort: value ? 'newest' : undefined }) },
+  })
+  // Filtering only applies when the playlist has both kinds.
+  const canFilter = computed(() => new Set(chronological.value.map(item => recapKind(item.mimeType))).size > 1)
+  const kind = computed({
+    get: (): MediaKind | undefined => {
+      if (!canFilter.value) return undefined
+      return route.query.type === 'video' ? 'VIDEO' : route.query.type === 'audio' ? 'AUDIO' : undefined
+    },
+    set: (value: MediaKind | undefined) => { void setQuery({ type: value?.toLowerCase() }) },
+  })
+  // The visible order and filter are also the queue order.
+  const playlist = computed(() => {
+    const items = kind.value ? chronological.value.filter(item => recapKind(item.mimeType) === kind.value) : chronological.value
+    return newestFirst.value ? [...items].reverse() : items
+  })
   const selectedId = ref('')
-  const selected = computed(() => playlist.value.find(item => item.id === selectedId.value))
+  const selected = computed(() => chronological.value.find(item => item.id === selectedId.value))
   const selectedIndex = computed(() => playlist.value.findIndex(item => item.id === selectedId.value))
   const next = computed(() => playlist.value[selectedIndex.value + 1])
   const previous = computed(() => playlist.value[selectedIndex.value - 1])
@@ -57,7 +77,7 @@ export const useRecapWatch = (options: {
     selectedId.value = id
     error.value = ''
     resolving.value = false
-    const item = playlist.value.find(item => item.id === id)
+    const item = chronological.value.find(item => item.id === id)
     const recap = item ? { ...item } : undefined
     requestedRecap = recap
     if (!recap) {
@@ -66,7 +86,7 @@ export const useRecapWatch = (options: {
       return
     }
     const isCurrent = () => !disposed && token === requestToken
-      && sameRecap(recap, playlist.value.find(item => item.id === id))
+      && sameRecap(recap, chronological.value.find(item => item.id === id))
     const playerToken = player.state.value.playToken
     resolving.value = true
     try {
@@ -77,16 +97,16 @@ export const useRecapWatch = (options: {
       const source: MediaSource = {
         id, recapProgressId: id, title: recap.session.title || recap.filename,
         subtitle: `Session ${recap.session.sessionNumber ?? '-'}`,
-        kind: recap.mimeType?.startsWith('video/') ? 'VIDEO' : 'AUDIO',
+        kind: recapKind(recap.mimeType),
         src: playback.url,
         startTime: fromStart ? 0 : undefined,
       }
       resolvedPlayback.value = { recap, source }
-      const items = [...playlist.value]
+      const items = [...chronological.value]
       const resolvePlayback = options.resolvePlayback
       const nextQueue = {
         key: options.queueKey,
-        ids: items.map(item => item.id),
+        ids: playlist.value.map(item => item.id),
         autoAdvance: autoAdvance.value,
         resolve: async (id: string): Promise<MediaSource> => {
           const nextRecap = items.find(item => item.id === id)
@@ -99,7 +119,7 @@ export const useRecapWatch = (options: {
           return {
             id, recapProgressId: id, title: nextRecap.session.title || nextRecap.filename,
             subtitle: `Session ${nextRecap.session.sessionNumber ?? '-'}`,
-            kind: nextRecap.mimeType?.startsWith('video/') ? 'VIDEO' : 'AUDIO',
+            kind: recapKind(nextRecap.mimeType),
             src: nextPlayback.url,
           }
         },
@@ -126,9 +146,9 @@ export const useRecapWatch = (options: {
 
   const mounted = ref(false)
   onMounted(() => { mounted.value = true })
-  watch([mounted, () => route.query.recap, () => playlist.value.map(item => [item.id, item.artifactId, item.mimeType])], ([ready, query]) => {
+  watch([mounted, () => route.query.recap, () => chronological.value.map(item => [item.id, item.artifactId, item.mimeType])], ([ready, query]) => {
     if (!ready) return
-    const items = playlist.value
+    const items = chronological.value
     const explicit = typeof query === 'string' ? query : ''
     const recent = items.map(item => ({ id: item.id, saved: readRecapProgress(item.id) }))
       .filter(item => item.saved).sort((a, b) => b.saved!.updatedAt - a.saved!.updatedAt)[0]
@@ -148,14 +168,20 @@ export const useRecapWatch = (options: {
   // selection and share URL in sync only while the playlist view is mounted.
   watch(() => player.state.value.source, (source) => {
     if (!source || player.queue.value?.key !== options.queueKey) return
-    const recap = playlist.value.find(item => item.id === source.id)
+    const recap = chronological.value.find(item => item.id === source.id)
     if (!recap || source.id === selectedId.value) return
     selectedId.value = source.id
     requestedRecap = recap
     resolvedPlayback.value = { recap, source }
     void router.replace({ query: { ...route.query, recap: source.id } })
   })
+  // Re-sorting or filtering reorders the active queue in place. A queue whose
+  // current recap was filtered out is kept, so playback can still advance.
+  watch(() => playlist.value.map(item => item.id), (ids) => {
+    const queue = player.queue.value
+    if (queue?.key === options.queueKey && ids.includes(player.state.value.source?.id || '')) queue.ids = ids
+  })
   onBeforeUnmount(() => { disposed = true; requestToken++ })
 
-  return { player, playlist, selected, selectedId, selectedIndex, next, previous, loading, error, active, autoAdvance, choose, select }
+  return { player, playlist, recaps: chronological, newestFirst, kind, canFilter, selected, selectedId, next, previous, loading, error, active, autoAdvance, choose, select }
 }
