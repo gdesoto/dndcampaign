@@ -105,6 +105,44 @@ const button = (label: string) => {
 }
 
 describe('session recording automation', () => {
+  it('configures an existing recording before starting, even when upload automation is off', async () => {
+    const { automation } = await open('/campaigns/c1/sessions/s1/recordings')
+    const dialog = () => document.body.querySelector<HTMLElement>('[role="dialog"]')
+    const dialogButton = (label: string) => [...(dialog()?.querySelectorAll('button') || [])].find(item => item.textContent?.trim() === label)!
+    expect(automation.form.enabled).toBe(false)
+    await button('Run automation…').trigger('click')
+    await vi.waitFor(() => expect(dialog()?.textContent).toContain('old.mp3'))
+    const contents = dialog()?.textContent || ''
+    expect(contents).toContain('Transcription settings')
+    expect(contents).toContain('Use summary suggestions')
+    expect(contents.indexOf('Transcription settings')).toBeLessThan(contents.indexOf('Speaker labels'))
+    expect(contents.indexOf('Speaker labels')).toBeLessThan(contents.indexOf('Use summary suggestions'))
+    expect(calls('POST', '/automation')).toHaveLength(0)
+    dialogButton('Cancel').click()
+    await vi.waitFor(() => expect(dialog()).toBeNull())
+    expect(calls('POST', '/automation')).toHaveLength(0)
+
+    await button('Run automation…').trigger('click')
+    await vi.waitFor(() => expect(dialog()).not.toBeNull())
+    automation.form.speakerMode = 'custom'
+    await nextTick()
+    expect(dialogButton('Start automation').disabled).toBe(true)
+    automation.form.customLabel = 'Narrator'
+    automation.form.summarize = false
+    await nextTick()
+    failStart = true
+    dialogButton('Start automation').click()
+    await vi.waitFor(() => expect(dialog()?.textContent).toContain('Provider unavailable'))
+    expect(automation.form.customLabel).toBe('Narrator')
+    failStart = false
+    dialogButton('Start automation').click()
+    await vi.waitFor(() => expect(dialog()).toBeNull())
+    expect(calls('POST', '/recordings')).toHaveLength(0)
+    expect(calls('POST', '/automation')).toHaveLength(2)
+    expect(calls('POST', '/automation')[1]![1].body).toMatchObject({ start: 'recording', recordingId: 'existing', speakerLabel: 'Narrator', summarize: false, generateSuggestions: false, applySessionDetails: false })
+    expect(automation.form.enabled).toBe(false)
+  })
+
   it('infers the DM, enforces step dependencies, and lets no-relabel opt back in', async () => {
     const { automation } = await open('/campaigns/c1/sessions/s1/recordings')
     const { form } = automation

@@ -100,7 +100,7 @@ export function useSessionAutomation(options: {
     const parsed = sessionAutomationStartSchema.safeParse(body)
     return parsed.success ? { data: parsed.data } : { error: parsed.error.issues[0]?.message || 'Check automation settings.' }
   }
-  const validationError = computed(() => form.enabled ? recordingRequest('pending').error || '' : '')
+  const validationError = computed(() => recordingRequest('pending').error || '')
 
   const starting = ref(false)
   const stopping = ref(false)

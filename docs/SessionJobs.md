@@ -14,6 +14,9 @@ When uploading a recording, a session editor can opt into an automated chain:
 transcription, segmented transcript import, summary generation and application,
 suggestion generation, and application of the suggested session title and notes.
 The transcription settings use the same options as standalone transcription.
+Existing recordings offer a configuration dialog through their Run automation
+action, independent of the upload automation switch. Only Start automation
+submits the selected request.
 Speaker labels can be left unchanged, or `speaker_0` can be labeled as the DM
 (with a selected or custom name) and other identified speakers as `Player`.
 

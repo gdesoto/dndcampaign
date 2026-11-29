@@ -3,8 +3,7 @@ import type { useSessionWorkspaceViewModel } from '~/composables/useSessionWorks
 
 const props = defineProps<{
   automation: ReturnType<typeof useSessionWorkspaceViewModel>['automation']
-  /** `recording` configures a new upload; `transcript` continues from the saved transcript. */
-  start: 'recording' | 'transcript'
+  start: 'recording' | 'existing-recording' | 'transcript'
   hasTranscript: boolean
   hasSummary: boolean
   disabled?: boolean
@@ -13,9 +12,10 @@ const props = defineProps<{
 // The session view model owns this state so it survives step navigation.
 const automation = computed(() => props.automation)
 const form = computed(() => props.automation.form)
-const fromRecording = computed(() => props.start === 'recording')
-const showSteps = computed(() => !fromRecording.value || form.value.enabled)
-watch(() => fromRecording.value && form.value.enabled && form.value.speakerMode === 'dm', (show) => {
+const fromUpload = computed(() => props.start === 'recording')
+const fromRecording = computed(() => props.start !== 'transcript')
+const showSteps = computed(() => !fromUpload.value || form.value.enabled)
+watch(() => fromRecording.value && showSteps.value && form.value.speakerMode === 'dm', (show) => {
   if (show) props.automation.loadPlayers()
 }, { immediate: true })
 
@@ -28,16 +28,24 @@ const speakerModes = [
 
 <template>
   <fieldset class="space-y-4" :disabled="disabled">
-    <legend class="sr-only">{{ fromRecording ? 'Automation after upload' : 'Continue automation' }}</legend>
+    <legend class="sr-only">{{ fromUpload ? 'Automation after upload' : fromRecording ? 'Recording automation options' : 'Continue automation' }}</legend>
     <USwitch
-      v-if="fromRecording"
+      v-if="fromUpload"
       v-model="form.enabled"
       label="Transcribe automatically"
-      description="After upload, or from a recording's menu, import the transcript and run the selected steps."
+      description="Import the transcript and run the selected steps after upload."
     />
 
     <template v-if="showSteps">
       <template v-if="fromRecording">
+        <UCollapsible class="space-y-3">
+          <UButton variant="ghost" color="neutral" size="sm" icon="i-lucide-settings-2" trailing-icon="i-lucide-chevron-down">
+            Transcription settings
+          </UButton>
+          <template #content>
+            <TranscriptionSettingsFields :settings="automation.transcription" force-segmented-json />
+          </template>
+        </UCollapsible>
         <URadioGroup v-model="form.speakerMode" legend="Speaker labels" :items="speakerModes" />
         <UFormField v-if="form.speakerMode === 'dm'" label="Dungeon Master" name="dmName" :hint="automation.speakerLabel ?? undefined">
           <UInputMenu
@@ -77,24 +85,12 @@ const speakerModes = [
         />
       </fieldset>
 
-      <UAlert
-        v-if="(fromRecording && hasTranscript) || ((!fromRecording || form.summarize) && hasSummary)"
-        color="warning"
-        variant="subtle"
-        icon="i-lucide-history"
-        :description="`Saves a new ${[fromRecording && hasTranscript && 'transcript', (!fromRecording || form.summarize) && hasSummary && 'summary'].filter(Boolean).join(' and ')} version; earlier versions stay in history.`"
-      />
+      <p v-if="(fromRecording && hasTranscript) || ((!fromRecording || form.summarize) && hasSummary)" class="text-sm text-muted">
+        Saves a new {{ [fromRecording && hasTranscript && 'transcript', (!fromRecording || form.summarize) && hasSummary && 'summary'].filter(Boolean).join(' and ') }} version; earlier versions stay in history.
+      </p>
 
       <p v-if="fromRecording && automation.validationError && (form.speakerMode !== 'custom' || form.customLabel.trim())" class="text-sm text-error">{{ automation.validationError }}</p>
 
-      <UCollapsible v-if="fromRecording" class="space-y-3">
-        <UButton variant="ghost" color="neutral" size="sm" icon="i-lucide-settings-2" trailing-icon="i-lucide-chevron-down">
-          Transcription settings
-        </UButton>
-        <template #content>
-          <TranscriptionSettingsFields :settings="automation.transcription" force-segmented-json />
-        </template>
-      </UCollapsible>
     </template>
   </fieldset>
 </template>

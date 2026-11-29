@@ -12,8 +12,8 @@ type RecordingItem = {
 
 const props = defineProps<{
   deleteRecording?: (recordingId: string) => Promise<unknown>
-  /** Starts automation for an existing recording with the configured options. */
-  automateRecording?: (recordingId: string) => Promise<unknown>
+  /** Opens the automation options for an existing recording. */
+  configureAutomation?: (recordingId: string) => void
   workflowMode: boolean
   to?: string
   canManageRecordings?: boolean
@@ -52,7 +52,7 @@ const selectedKindModel = computed({
 const { formatBytes } = useFormatBytes()
 const recordingActions = (recording: RecordingItem): RecordAction[] => [
   { label: 'Open', icon: 'i-lucide-arrow-up-right', to: `/campaigns/${props.campaignId}/recordings/${recording.id}` },
-  ...(props.automateRecording ? [{ label: 'Run automation', icon: 'i-lucide-workflow', action: () => props.automateRecording!(recording.id), confirmation: { message: `Transcribe "${recording.filename}" and run the selected steps? This sends a new provider request.`, label: 'Run automation' } }] : []),
+  ...(props.configureAutomation ? [{ label: 'Run automation…', icon: 'i-lucide-workflow', action: () => props.configureAutomation!(recording.id) }] : []),
   ...(props.workflowMode ? [{ label: 'Transcribe', icon: 'i-lucide-file-text', to: `/campaigns/${props.campaignId}/recordings/${recording.id}?transcribe=1` }] : []),
   ...(props.canManageRecordings && props.deleteRecording ? [{ label: 'Delete', icon: 'i-lucide-trash-2', destructive: true, action: () => props.deleteRecording!(recording.id), confirmation: { message: `Delete recording "${recording.filename}"? This permanently removes its file.` } }] : []),
 ]

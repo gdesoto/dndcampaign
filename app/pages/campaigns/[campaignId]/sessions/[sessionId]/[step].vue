@@ -1,11 +1,26 @@
 <script setup lang="ts">
 const { campaignId, resource, recording, recap, transcript, summary, suggestions, overview, automation, openPlayer } = useSessionWorkspaceContext()
 const route = useRoute()
-// Confirmation actions must reject so the shared popover shows the failure.
-const automateRecording = async (recordingId: string) => {
-  if (!await automation.startFromRecording(recordingId)) throw new Error(automation.actionError || 'Unable to start automation.')
-}
 const currentStep = computed(() => typeof route.params.step === 'string' ? route.params.step : '')
+const selectedAutomationRecording = ref('')
+const automationRecording = computed(() => resource.recordings?.find(item => item.id === selectedAutomationRecording.value))
+const automationModalOpen = computed({
+  get: () => Boolean(automationRecording.value),
+  set: (open: boolean) => { if (!open) selectedAutomationRecording.value = '' },
+})
+const automationModalError = ref('')
+const configureAutomation = (recordingId: string) => {
+  automationModalError.value = ''
+  selectedAutomationRecording.value = recordingId
+}
+const automateRecording = async () => {
+  const target = automationRecording.value
+  if (!target || !resource.canAutomate || automation.busy || automation.validationError) return
+  automationModalError.value = ''
+  if (await automation.startFromRecording(target.id)) automationModalOpen.value = false
+  else automationModalError.value = automation.actionError || 'Unable to start automation.'
+}
+watch(currentStep, () => { automationModalOpen.value = false })
 </script>
 
 <template>
@@ -27,7 +42,7 @@ const currentStep = computed(() => typeof route.params.step === 'string' ? route
         :loading-recording-id="recording.loadingRecordingId"
         :playing-recording-id="recording.playingRecordingId"
         :delete-recording="resource.canUploadRecording ? recording.deleteRecording : undefined"
-        :automate-recording="resource.canAutomate && automation.form.enabled && !automation.busy && !automation.validationError ? automateRecording : undefined"
+        :configure-automation="resource.canAutomate && !automation.busy ? configureAutomation : undefined"
         @update:selected-file="recording.selectedFile = $event"
         @update:selected-kind="recording.selectedKind = $event"
         @upload-recording="resource.canUploadRecording && recording.uploadRecording()"
@@ -44,6 +59,31 @@ const currentStep = computed(() => typeof route.params.step === 'string' ? route
           />
         </template>
       </SessionRecordingsPanel>
+      <UModal
+        v-model:open="automationModalOpen"
+        title="Run recording automation"
+        :description="`Configure the steps for ${automationRecording?.filename || 'this recording'}. Starting sends a new transcription request.`"
+        :dismissible="!automation.starting"
+        :close="false"
+        scrollable
+      >
+        <template #body>
+          <SessionAutomationOptions
+            :automation="automation"
+            start="existing-recording"
+            :has-transcript="overview.hasTranscript"
+            :has-summary="overview.hasSummary"
+            :disabled="automation.busy"
+          />
+          <p v-if="automationModalError" class="mt-3 text-sm text-error" role="alert">{{ automationModalError }}</p>
+        </template>
+        <template #footer>
+          <div class="flex w-full flex-wrap justify-end gap-2">
+            <UButton color="neutral" variant="outline" :disabled="automation.starting" @click="automationModalOpen = false">Cancel</UButton>
+            <UButton icon="i-lucide-workflow" :loading="automation.starting" :disabled="automation.busy || Boolean(automation.validationError) || !resource.canAutomate" @click="automateRecording">Start automation</UButton>
+          </div>
+        </template>
+      </UModal>
     </div>
 
     <div v-else-if="currentStep === 'transcription'" class="space-y-4">
