@@ -164,6 +164,7 @@ type RawSegment = {
   start?: number
   end?: number
   speaker?: string | null
+  speaker_id?: string | null
   text?: string
   confidence?: number | null
   source?: string | null
@@ -238,6 +239,7 @@ export const parseTranscriptSegments = (content: string): TranscriptSegment[] =>
         }
         const speaker =
           segment.speaker ??
+          ('speaker_id' in segment ? segment.speaker_id : null) ??
           (hasWords(segment) ? extractSpeakerFromWords(segment) : null) ??
           null
 

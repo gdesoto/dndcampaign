@@ -71,6 +71,8 @@ config.global.stubs.SharedActionMenu = actionMenuStub
 
 describe('campaign journal page', () => {
   const formStubs = {
+    // Markdown parsing itself is covered by mdc-rendering.test.ts.
+    MDC: { props: ['value'], template: '<article>{{ value }}</article>' },
     UTooltip: { template: '<span><slot /></span>' },
     USelect: {
       props: ['modelValue'],
@@ -146,6 +148,7 @@ describe('campaign journal page', () => {
     expect(wrapper.text()).toContain('Journal')
     expect(wrapper.text()).not.toContain('DM-visible')
     expect(wrapper.text()).toContain('Journal Entry One')
+    expect(wrapper.text()).toContain(entry.contentMarkdown)
     expect(wrapper.text()).toContain('Open')
     expect(wrapper.text()).toContain('Notifications')
     expect(wrapper.text()).toContain('Discoverable only')

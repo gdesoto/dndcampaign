@@ -24,6 +24,7 @@ export default async function apiGlobalSetup() {
         ...db.env,
         // Test files use X-Forwarded-For to get separate rate-limit buckets on the shared server.
         NUXT_RATE_LIMIT_TRUST_FORWARDED_FOR: 'true',
+        NUXT_N8N_WEBHOOK_SECRET: 'session-automation-local-test',
         VITE_HMR_PORT: '24685',
         VITE_HMR_HOST: '127.0.0.1',
       },

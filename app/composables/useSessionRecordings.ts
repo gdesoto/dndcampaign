@@ -37,15 +37,17 @@ export function useSessionRecordings(options: UseSessionRecordingsOptions) {
       const formData = new FormData()
       formData.append('file', selectedFile.value)
       formData.append('kind', selectedKind.value)
-      await request(`/api/sessions/${options.sessionId.value}/recordings`, {
+      const created = await request<{ id: string }>(`/api/sessions/${options.sessionId.value}/recordings`, {
         method: 'POST',
         body: formData,
       })
       selectedFile.value = null
       await options.refreshRecordings()
+      return created
     } catch (error) {
       uploadError.value =
         (error as Error & { message?: string }).message || 'Unable to upload recording.'
+      return undefined
     } finally {
       isUploading.value = false
     }

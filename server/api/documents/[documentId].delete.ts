@@ -3,6 +3,7 @@ import * as tables from '#server/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { buildCampaignWhereForPermission } from '#server/utils/campaign-auth'
 import { ok, apiError, routeParams } from '#server/utils/http'
+import { SessionAutomationService } from '#server/services/session-automation.service'
 
 export default defineEventHandler(async (event) => {
   const sessionUser = await requireApiUserSession(event)
@@ -18,7 +19,7 @@ export default defineEventHandler(async (event) => {
           tables.document.campaignId
         )
       ),
-      columns: { id: true, type: true }
+      columns: { id: true, type: true, sessionId: true }
     })) ?? null
 
   if (!document) {
@@ -33,6 +34,7 @@ export default defineEventHandler(async (event) => {
     )
   }
 
+  if (document.sessionId) new SessionAutomationService().assertSourceDeletable(document.sessionId)
   await db.delete(tables.document).where(eq(tables.document.id, document.id))
 
   return ok({ success: true })

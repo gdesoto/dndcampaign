@@ -36,6 +36,13 @@
       "when": 1794806184982,
       "tag": "0004_session_revocation",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1795990128587,
+      "tag": "0005_session_automation",
+      "breakpoints": true
     }
   ]
 }

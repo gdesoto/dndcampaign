@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import type { RecordAction } from '~/types/actions'
-import { getFirstNameTerm } from '#shared/utils/name'
 import type { CampaignAccess } from '#shared/types/campaign-workflow'
-import { transcriptionStartSchema } from '#shared/schemas/transcription'
 import { artifactStreamUrl } from '~/utils/artifact'
 
 definePageMeta({ layout: 'dashboard' })
@@ -60,13 +58,6 @@ type TranscriptionJob = {
   createdAt: string
   completedAt?: string | null
   artifacts: TranscriptionArtifact[]
-}
-
-type GlossaryEntry = {
-  id: string
-  type: 'PC' | 'NPC' | 'ITEM' | 'LOCATION'
-  name: string
-  aliases?: string | null
 }
 
 const route = useRoute()
@@ -151,59 +142,7 @@ const importLoading = ref(false)
 const importError = ref('')
 const selectedVideoByArtifact = reactive<Record<string, string>>({})
 
-const transcribeForm = reactive({
-  numSpeakers: '12',
-  speakerConfigMode: 'numSpeakers' as 'numSpeakers' | 'diarizationThreshold',
-  diarizationThreshold: '0.22',
-  diarize: true,
-  keyterms: '',
-  numbersFormat: 'auto' as 'auto' | 'digits' | 'words',
-  languageCode: '',
-  secondaryLanguageCodes: '',
-  tagAudioEvents: false,
-  formats: {
-    txt: true,
-    srt: true,
-    docx: false,
-    pdf: false,
-    html: false,
-    segmented_json: true,
-  },
-})
-
-const glossaryTypeOptions = [
-  { label: 'PCs', value: 'PC' },
-  { label: 'NPCs', value: 'NPC' },
-  { label: 'Items', value: 'ITEM' },
-  { label: 'Locations', value: 'LOCATION' },
-]
-const glossaryType = ref<'PC' | 'NPC' | 'ITEM' | 'LOCATION'>('PC')
-const selectedGlossaryIds = ref<string[]>([])
-
-const { data: glossaryEntries, pending: glossaryPending, error: glossaryError } =
-  await useAsyncData(
-    () => `transcribe-glossary-${campaignId.value}-${glossaryType.value}`,
-    () =>
-      request<GlossaryEntry[]>(
-        `/api/campaigns/${campaignId.value}/glossary?type=${glossaryType.value}`
-      ),
-    { watch: [glossaryType] }
-  )
-
-const glossaryOptions = computed(() =>
-  (glossaryEntries.value || []).map((entry) => ({
-    id: entry.id,
-    label: entry.name,
-    description: entry.aliases || undefined,
-  }))
-)
-
-watch(
-  () => glossaryType.value,
-  () => {
-    selectedGlossaryIds.value = []
-  }
-)
+const transcription = useTranscriptionSettings(campaignId)
 
 const uploadVtt = async () => {
   if (!vttFile.value) return
@@ -370,125 +309,15 @@ const deleteTranscriptionArtifact = async (jobId: string, artifactId: string) =>
   }
 }
 
-const buildTranscribeFormats = () =>
-  Object.entries(transcribeForm.formats)
-    .filter(([, enabled]) => enabled)
-    .map(([format]) => format)
-
-const parseKeyterms = (value: string) =>
-  value
-    .split(/[\n,]/)
-    .map((term) => term.trim())
-    .filter(Boolean)
-
-const parseAliasTerms = (aliases?: string | null) =>
-  (aliases || '')
-    .split(',')
-    .map((alias) => alias.trim())
-    .filter(Boolean)
-
-const glossaryEntryToKeyterms = (entry: GlossaryEntry) => {
-  if (entry.type !== 'PC') {
-    return [entry.name]
-  }
-
-  const firstName = getFirstNameTerm(entry.name)
-  return [firstName, ...parseAliasTerms(entry.aliases)].filter(Boolean)
-}
-
-const appendKeyterms = (terms: string[]) => {
-  if (!terms.length) return
-  const existing = parseKeyterms(transcribeForm.keyterms)
-  const normalized = new Set(existing.map((term) => term.toLowerCase()))
-  const additions = terms.filter((term) => !normalized.has(term.toLowerCase()))
-  const next = [...existing, ...additions]
-  transcribeForm.keyterms = next.join('\n')
-}
-
-const addGlossaryKeyterms = () => {
-  const ids = new Set(selectedGlossaryIds.value)
-  if (!ids.size) return
-  const terms = (glossaryEntries.value || [])
-    .filter((entry) => ids.has(entry.id))
-    .flatMap(glossaryEntryToKeyterms)
-  appendKeyterms(terms)
-  selectedGlossaryIds.value = []
-}
-
-const addAllGlossaryForType = () => {
-  const terms = (glossaryEntries.value || []).flatMap(glossaryEntryToKeyterms)
-  appendKeyterms(terms)
-  selectedGlossaryIds.value = []
-}
-
-const addAllGlossary = async () => {
-  const allTypes: Array<'PC' | 'NPC' | 'ITEM' | 'LOCATION'> = [
-    'PC',
-    'NPC',
-    'ITEM',
-    'LOCATION',
-  ]
-  const results = await Promise.all(
-    allTypes.map((type) =>
-      request<GlossaryEntry[]>(
-        `/api/campaigns/${campaignId.value}/glossary?type=${type}`
-      )
-    )
-  )
-  const terms = results
-    .flat()
-    .filter((entry): entry is GlossaryEntry => Boolean(entry))
-    .flatMap(glossaryEntryToKeyterms)
-  appendKeyterms(terms)
-  selectedGlossaryIds.value = []
-}
-
 const startTranscription = async () => {
   if (transcribeLoading.value) return
   if (!recording.value) return
   transcribeError.value = ''
   transcribeLoading.value = true
   try {
-    const formats = buildTranscribeFormats()
-    if (!formats.length) {
-      transcribeError.value = 'Select at least one output format.'
-      return
-    }
-    if (transcribeForm.diarize && transcribeForm.speakerConfigMode === 'numSpeakers') {
-      const speakerCount = Number(transcribeForm.numSpeakers)
-      if (!Number.isFinite(speakerCount) || !Number.isInteger(speakerCount) || speakerCount < 1 || speakerCount > 32) {
-        transcribeError.value = 'Speakers must be an integer between 1 and 32.'
-        return
-      }
-    }
-
-    if (transcribeForm.diarize && transcribeForm.speakerConfigMode === 'diarizationThreshold') {
-      const threshold = Number(transcribeForm.diarizationThreshold)
-      if (!Number.isFinite(threshold) || threshold < 0.1 || threshold > 0.4) {
-        transcribeError.value = 'Diarization threshold must be between 0.1 and 0.4.'
-        return
-      }
-    }
-
-    const parsed = transcriptionStartSchema.safeParse({
-      formats,
-      numSpeakers:
-        transcribeForm.diarize && transcribeForm.speakerConfigMode === 'numSpeakers'
-          ? Number(transcribeForm.numSpeakers)
-          : undefined,
-      diarizationThreshold:
-        transcribeForm.diarize && transcribeForm.speakerConfigMode === 'diarizationThreshold'
-          ? Number(transcribeForm.diarizationThreshold)
-          : undefined,
-      keyterms: parseKeyterms(transcribeForm.keyterms),
-      diarize: transcribeForm.diarize,
-      tagAudioEvents: transcribeForm.tagAudioEvents,
-      numbersFormat: transcribeForm.numbersFormat === 'auto' ? undefined : transcribeForm.numbersFormat,
-      languageCode: transcribeForm.languageCode.trim() || undefined,
-      secondaryLanguageCodes: parseKeyterms(transcribeForm.secondaryLanguageCodes),
-    })
-    if (!parsed.success) {
-      transcribeError.value = parsed.error.issues[0]?.message || 'Check transcription settings.'
+    const parsed = transcription.buildInput()
+    if (parsed.error) {
+      transcribeError.value = parsed.error
       return
     }
     await request(`/api/recordings/${recordingId.value}/transcriptions`, {
@@ -905,137 +734,7 @@ const artifactActions = (jobId: string, artifact: TranscriptionArtifact): Record
             </div>
           </template>
           <div class="space-y-4">
-            <div class="grid gap-4 sm:grid-cols-2">
-              <UFormField label="Number formatting" name="numbersFormat">
-                <USelect
-                  v-model="transcribeForm.numbersFormat"
-                  :items="[
-                  { label: 'Automatic', value: 'auto' },
-                  { label: 'Digits (42)', value: 'digits' },
-                  { label: 'Words (forty-two)', value: 'words' },
-                  ]"
-                  class="w-full"
-                />
-              </UFormField>
-              <UFormField label="Primary language" name="languageCode" description="Optional language code, such as en. Leave blank to detect.">
-                <UInput v-model="transcribeForm.languageCode" placeholder="Auto-detect" class="w-full" />
-              </UFormField>
-              <UFormField label="Secondary languages" name="secondaryLanguageCodes" description="Optional language codes separated by commas, such as es, fr." class="sm:col-span-2">
-                <UInput v-model="transcribeForm.secondaryLanguageCodes" placeholder="es, fr" class="w-full" />
-              </UFormField>
-            </div>
-            <div class="grid gap-4 sm:grid-cols-2">
-              <div class="flex items-center gap-2">
-                <UCheckbox v-model="transcribeForm.diarize" />
-                <span class="text-sm">Enable diarization</span>
-              </div>
-            </div>
-            <div v-if="transcribeForm.diarize" class="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label class="mb-2 block text-sm text-muted" for="field-campaigns--campaignId--recordings--recordingId--vue-1">Speaker config</label>
-                <USelect
-id="field-campaigns--campaignId--recordings--recordingId--vue-1"
-                  v-model="transcribeForm.speakerConfigMode"
-                  :items="[
-                    { label: 'Number of speakers', value: 'numSpeakers' },
-                    { label: 'Diarization threshold', value: 'diarizationThreshold' }
-                  ]"
-                />
-              </div>
-              <div v-if="transcribeForm.speakerConfigMode === 'numSpeakers'">
-                <label class="mb-2 block text-sm text-muted" for="field-campaigns--campaignId--recordings--recordingId--vue-2">Speakers</label>
-                <UInput id="field-campaigns--campaignId--recordings--recordingId--vue-2" v-model="transcribeForm.numSpeakers" type="number" min="1" max="32" />
-              </div>
-              <div v-else>
-                <label class="mb-2 block text-sm text-muted" for="field-campaigns--campaignId--recordings--recordingId--vue-3">Diarization threshold</label>
-                <UInput
-id="field-campaigns--campaignId--recordings--recordingId--vue-3"
-                  v-model="transcribeForm.diarizationThreshold"
-                  type="number"
-                  min="0.1"
-                  max="0.4"
-                  step="0.01"
-                />
-                <p class="mt-1 text-xs text-muted">
-                  0.1 to 0.4. Higher values usually predict fewer speakers.
-                </p>
-              </div>
-            </div>
-            <div class="flex items-center gap-2">
-              <UCheckbox v-model="transcribeForm.tagAudioEvents" />
-              <span class="text-sm">Tag audio events (laughter, footsteps, etc.)</span>
-            </div>
-            <div>
-              <label class="mb-2 block text-sm text-muted" for="field-campaigns--campaignId--recordings--recordingId--vue-4">Keyterms</label>
-              <UTextarea
-id="field-campaigns--campaignId--recordings--recordingId--vue-4"
-                v-model="transcribeForm.keyterms"
-                :rows="3"
-                placeholder="Comma or line separated terms to bias the transcript."
-              />
-              <p class="mt-1 text-xs" :class="parseKeyterms(transcribeForm.keyterms).length > 1000 ? 'text-error' : 'text-muted'">
-                {{ parseKeyterms(transcribeForm.keyterms).length }} / 1,000 terms. Up to 50 characters and 5 words each.
-                Keyterms add 20% to the transcription cost; over 100 terms has a 20-second minimum charge.
-              </p>
-            </div>
-            <div class="space-y-2">
-              <label class="mb-2 block text-sm text-muted">Add glossary terms</label>
-              <div class="grid gap-3 sm:grid-cols-[160px_minmax(0,1fr)_auto]">
-                <USelect v-model="glossaryType" :items="glossaryTypeOptions" />
-                <USelectMenu
-                  v-model="selectedGlossaryIds"
-                  multiple
-                  value-key="id"
-                  label-key="label"
-                  description-key="description"
-                  :items="glossaryOptions"
-                  :loading="glossaryPending"
-                  placeholder="Select glossary entries"
-                />
-                <UButton
-                  size="sm"
-                  variant="outline"
-                  :disabled="!selectedGlossaryIds.length"
-                  @click="addGlossaryKeyterms"
-                >
-                  Add
-                </UButton>
-              </div>
-              <div class="flex flex-wrap gap-2">
-                <UButton size="xs" variant="ghost" @click="addAllGlossaryForType">
-                  Add all from type
-                </UButton>
-                <UButton size="xs" variant="ghost" @click="addAllGlossary">
-                  Add all glossary items
-                </UButton>
-              </div>
-              <p v-if="glossaryError" class="text-sm text-error">
-                Unable to load glossary entries.
-              </p>
-            </div>
-            <div>
-              <p class="mb-2 text-sm text-muted">Formats</p>
-              <div class="grid gap-2 sm:grid-cols-2">
-                <label class="flex items-center gap-2 text-sm">
-                  <UCheckbox v-model="transcribeForm.formats.txt" /> TXT
-                </label>
-                <label class="flex items-center gap-2 text-sm">
-                  <UCheckbox v-model="transcribeForm.formats.srt" /> SRT
-                </label>
-                <label class="flex items-center gap-2 text-sm">
-                  <UCheckbox v-model="transcribeForm.formats.docx" /> DOCX
-                </label>
-                <label class="flex items-center gap-2 text-sm">
-                  <UCheckbox v-model="transcribeForm.formats.pdf" /> PDF
-                </label>
-                <label class="flex items-center gap-2 text-sm">
-                  <UCheckbox v-model="transcribeForm.formats.html" /> HTML
-                </label>
-                <label class="flex items-center gap-2 text-sm">
-                  <UCheckbox v-model="transcribeForm.formats.segmented_json" /> Segmented JSON
-                </label>
-              </div>
-            </div>
+            <TranscriptionSettingsFields :settings="transcription" />
             <p v-if="transcribeError" class="text-sm text-error">{{ transcribeError }}</p>
           </div>
           <template #footer>
@@ -1043,7 +742,7 @@ id="field-campaigns--campaignId--recordings--recordingId--vue-4"
                <UButton variant="ghost" color="neutral" @click="() => { transcribeModalOpen = false }">
                 Cancel
               </UButton>
-              <UButton :loading="transcribeLoading" :disabled="parseKeyterms(transcribeForm.keyterms).length > 1000" @click="startTranscription">
+              <UButton :loading="transcribeLoading" :disabled="transcription.keytermCount > 1000" @click="startTranscription">
                 Start transcription
               </UButton>
             </div>

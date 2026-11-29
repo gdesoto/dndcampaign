@@ -122,6 +122,8 @@ describe('database migration and recovery', () => {
     // Columns added by later Drizzle migrations start empty on adopted rows.
     const added = { User: { sessionsValidAfter: null } } as Record<string, Record<string, unknown>>
     const expected = Object.fromEntries(Object.entries(before).map(([table, rows]) => [table, rows.map((row) => ({ ...row, ...added[table] }))]))
+    // Automation is opt-in; adopting a legacy database must not start any workflows.
+    expected.SessionAutomation = []
     expect(readDatabase(filename, (db) => content(db))).toEqual(expected)
     expect(readDatabase(filename, (db) => db.prepare('SELECT * FROM _prisma_migrations ORDER BY migration_name').all())).toEqual(oldHistory)
     readDatabase(filename, (db) => {

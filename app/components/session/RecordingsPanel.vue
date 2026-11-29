@@ -12,6 +12,8 @@ type RecordingItem = {
 
 const props = defineProps<{
   deleteRecording?: (recordingId: string) => Promise<unknown>
+  /** Starts automation for an existing recording with the configured options. */
+  automateRecording?: (recordingId: string) => Promise<unknown>
   workflowMode: boolean
   to?: string
   canManageRecordings?: boolean
@@ -20,6 +22,8 @@ const props = defineProps<{
   selectedFile: File | null
   selectedKind: 'AUDIO' | 'VIDEO'
   isUploading: boolean
+  /** Blocks a new upload while its follow-up automation is busy. */
+  uploadDisabled?: boolean
   uploadError: string
   playbackError: string
   deleteError?: string
@@ -48,6 +52,7 @@ const selectedKindModel = computed({
 const { formatBytes } = useFormatBytes()
 const recordingActions = (recording: RecordingItem): RecordAction[] => [
   { label: 'Open', icon: 'i-lucide-arrow-up-right', to: `/campaigns/${props.campaignId}/recordings/${recording.id}` },
+  ...(props.automateRecording ? [{ label: 'Run automation', icon: 'i-lucide-workflow', action: () => props.automateRecording!(recording.id), confirmation: { message: `Transcribe "${recording.filename}" and run the selected steps? This sends a new provider request.`, label: 'Run automation' } }] : []),
   ...(props.workflowMode ? [{ label: 'Transcribe', icon: 'i-lucide-file-text', to: `/campaigns/${props.campaignId}/recordings/${recording.id}?transcribe=1` }] : []),
   ...(props.canManageRecordings && props.deleteRecording ? [{ label: 'Delete', icon: 'i-lucide-trash-2', destructive: true, action: () => props.deleteRecording!(recording.id), confirmation: { message: `Delete recording "${recording.filename}"? This permanently removes its file.` } }] : []),
 ]
@@ -95,8 +100,10 @@ const recordingActions = (recording: RecordingItem): RecordAction[] => [
           </UFormField>
         </div>
 
+        <slot name="upload-options" />
+
         <div class="flex flex-wrap items-center gap-3">
-          <UButton color="primary" variant="solid" icon="i-lucide-upload" :disabled="!selectedFile || Boolean(deletingRecordingId)" :loading="isUploading" @click="emit('upload-recording')">Upload recording</UButton>
+          <UButton color="primary" variant="solid" icon="i-lucide-upload" :disabled="!selectedFile || Boolean(deletingRecordingId) || uploadDisabled" :loading="isUploading" @click="emit('upload-recording')">Upload recording</UButton>
           <span v-if="isUploading" class="text-xs text-muted">Uploading...</span>
           <p v-if="uploadError" class="text-sm text-error">{{ uploadError }}</p>
         </div>

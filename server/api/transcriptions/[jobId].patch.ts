@@ -4,6 +4,7 @@ import { db } from '#server/db/client'
 import * as tables from '#server/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { TranscriptionService } from '#server/services/transcription.service'
+import { SessionAutomationService } from '#server/services/session-automation.service'
 import { ok, apiError, routeParams } from '#server/utils/http'
 import {
   transcriptionApplySchema,
@@ -71,6 +72,7 @@ export default defineEventHandler(async (event) => {
       throw apiError(404, 'NOT_FOUND', 'Unable to fetch transcription')
     }
 
+    event.waitUntil(new SessionAutomationService().advanceForJob(updated.id))
     return ok(updated)
   }
 

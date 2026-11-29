@@ -108,7 +108,7 @@ export const n8nWebhookPayloadSchema = z
     suggestions: summarySuggestionsSchema.optional(),
     meta: z.record(z.string(), z.unknown()).optional(),
   })
-  .refine((value) => Boolean(value.summaryContent || value.suggestions), {
+  .refine((value) => Boolean(value.summaryContent || value.suggestions || value.status === 'FAILED' || value.status === 'PROCESSING'), {
     message: 'summaryContent or suggestions must be provided',
     path: ['summaryContent'],
   })

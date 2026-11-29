@@ -1,8 +1,8 @@
 import { ElevenLabsClient } from '@elevenlabs/elevenlabs-js'
 import { Readable } from 'node:stream'
-import { eq } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { db } from '#server/db/client'
-import { document as documentTable, transcriptionJob, transcriptionArtifact } from '#server/db/schema'
+import { document as documentTable, sessionAutomation, transcriptionJob, transcriptionArtifact } from '#server/db/schema'
 import { isSqliteUniqueConstraintError } from '#server/db/errors'
 import { streamToBuffer } from '#server/utils/multipart'
 import { apiError } from '#server/utils/http'
@@ -10,7 +10,7 @@ import { getStorageAdapter } from '#server/services/storage/storage.factory'
 import { ArtifactService } from '#server/services/artifact.service'
 import { DocumentService } from '#server/services/document.service'
 import { RecordingService } from '#server/services/recording.service'
-import { toVtt } from '#shared/utils/transcript'
+import { isSegmentedTranscript, parseTranscriptSegments, serializeTranscriptSegments, toVtt } from '#shared/utils/transcript'
 import type {
   TranscriptionArtifactFormat,
   TranscriptionArtifact,
@@ -22,6 +22,7 @@ import type {
 } from '#server/db/schema'
 
 type StartTranscriptionInput = {
+  jobId?: string
   recordingId: string
   sessionId: string
   campaignId: string
@@ -58,6 +59,8 @@ type NormalizedWebhookPayload = {
   transcriptionText?: string
   webhookMetadata?: Record<string, unknown>
   formats: WebhookFormatPayload[]
+  failureMessage?: string
+  pending?: boolean
 }
 
 type TranscriptionResponsePayload = {
@@ -183,6 +186,12 @@ const normalizeWebhookPayload = (payload: unknown): NormalizedWebhookPayload => 
     (transcription as { additionalFormats?: unknown[] })?.additionalFormats ??
     []
 
+  const eventType = String((root as { type?: unknown })?.type || '')
+  const status = String((data as { status?: unknown })?.status || (transcription as { status?: unknown })?.status || '').toLowerCase()
+  const failed = /(?:failed|error)$/.test(eventType.toLowerCase()) || ['failed', 'error'].includes(status)
+  const providerError = (data as { error?: unknown; error_message?: unknown })?.error_message ?? (data as { error?: unknown })?.error
+  const errorMessage = typeof providerError === 'string' ? providerError : (providerError as { message?: string } | null)?.message
+
   const webhookMetadata =
     parseWebhookMetadata(
       (data as { webhook_metadata?: unknown })?.webhook_metadata ??
@@ -195,6 +204,8 @@ const normalizeWebhookPayload = (payload: unknown): NormalizedWebhookPayload => 
     requestId,
     transcriptionText,
     webhookMetadata,
+    failureMessage: failed ? errorMessage || 'ElevenLabs transcription failed.' : undefined,
+    pending: ['queued', 'pending', 'processing', 'in_progress'].includes(status),
     formats: Array.isArray(formats)
       ? formats.map((item) => ({
         requestedFormat:
@@ -231,6 +242,8 @@ export class TranscriptionService {
     job: LocalTranscriptionJob
     artifactId?: string
     createdByUserId: string
+    speakerLabel?: string | null
+    beforeApply?: () => void
   }) {
     const selected = input.artifactId
       ? input.job.artifacts.find((entry) => entry.artifactId === input.artifactId)
@@ -242,7 +255,23 @@ export class TranscriptionService {
 
     const adapter = getStorageAdapter()
     const { stream } = await adapter.getObject(selected.artifact.storageKey)
-    const content = (await streamToBuffer(stream)).toString('utf-8')
+    let content = (await streamToBuffer(stream)).toString('utf-8')
+    if (input.speakerLabel !== undefined) {
+      if (selected.format !== 'SEGMENTED_JSON' || !isSegmentedTranscript(content)) {
+        throw apiError(400, 'VALIDATION_ERROR', 'The returned transcript is not valid segmented JSON.')
+      }
+      const segments = parseTranscriptSegments(content)
+      if (!segments.some(segment => segment.text.trim())) {
+        throw apiError(400, 'VALIDATION_ERROR', 'The returned transcript has no speech segments.')
+      }
+      content = serializeTranscriptSegments(segments.map(segment => ({
+        ...segment,
+        speaker: input.speakerLabel && segment.speaker
+          ? segment.speaker === 'speaker_0' ? input.speakerLabel : 'Player'
+          : segment.speaker,
+      })))
+    }
+    input.beforeApply?.()
     const title = input.job.recording.session.title
       ? `Transcript: ${input.job.recording.session.title}`
       : 'Transcript'
@@ -334,6 +363,7 @@ export class TranscriptionService {
       .filter((value): value is { format: string } => Boolean(value))
 
     const job = db.insert(transcriptionJob).values({
+        ...(input.jobId ? { id: input.jobId } : {}),
         recordingId: input.recordingId,
         provider: 'ELEVENLABS',
         status: 'SENDING',
@@ -346,10 +376,9 @@ export class TranscriptionService {
         keyterms: input.keyterms ? JSON.stringify(input.keyterms) : undefined,
       }).returning().get()!
 
-    const adapter = getStorageAdapter()
-    const { stream } = await adapter.getObject(input.storageKey)
-
     try {
+      const adapter = getStorageAdapter()
+      const { stream } = await adapter.getObject(input.storageKey)
       const response = (await this.client.speechToText.convert({
         modelId: input.modelId,
         file: stream,
@@ -389,19 +418,23 @@ export class TranscriptionService {
           status: 'SENT',
           requestId: (response as { requestId?: string }).requestId,
           externalJobId: (response as { transcriptionId?: string }).transcriptionId,
-        }).where(eq(transcriptionJob.id, job.id)).returning().get()!
+        }).where(and(eq(transcriptionJob.id, job.id), eq(transcriptionJob.status, 'SENDING'))).returning().get()
 
-      return updated
+      return updated ?? db.query.transcriptionJob.findFirst({ where: eq(transcriptionJob.id, job.id) }).sync()!
     } catch (error) {
-      db.update(transcriptionJob).set({
+      const failed = db.update(transcriptionJob).set({
           status: 'FAILED',
           errorMessage: (error as Error & { message?: string }).message || 'Transcription failed',
-        }).where(eq(transcriptionJob.id, job.id)).returning().get()!
+        }).where(and(eq(transcriptionJob.id, job.id), inArray(transcriptionJob.status, ['SENDING', 'SENT', 'PROCESSING']))).returning().get()
+      if (!failed) {
+        const current = db.query.transcriptionJob.findFirst({ where: eq(transcriptionJob.id, job.id) }).sync()
+        if (current?.status === 'COMPLETED') return current
+      }
       throw error
     }
   }
 
-  async ingestWebhook(payload: unknown) {
+  async ingestWebhook(payload: unknown, verified = false) {
     const normalized = normalizeWebhookPayload(payload)
 
     const metadata = normalized.webhookMetadata
@@ -436,9 +469,29 @@ export class TranscriptionService {
     if (!job) {
       return null
     }
+    if (!verified && db.select({ id: sessionAutomation.id }).from(sessionAutomation).where(and(
+      eq(sessionAutomation.transcriptionJobId, job.id), eq(sessionAutomation.status, 'RUNNING'),
+    )).get()) {
+      throw apiError(401, 'UNAUTHORIZED', 'Automated transcription callbacks require a verified ElevenLabs signature.')
+    }
 
     if (job.status === 'COMPLETED') {
       return job
+    }
+
+    if (normalized.failureMessage) {
+      return db.update(transcriptionJob).set({
+        status: 'FAILED',
+        errorMessage: normalized.failureMessage,
+      }).where(and(eq(transcriptionJob.id, job.id), inArray(transcriptionJob.status, ['SENDING', 'SENT', 'PROCESSING']))).returning().get() ?? job
+    }
+
+    if (normalized.pending) {
+      return db.update(transcriptionJob).set({
+        status: 'PROCESSING',
+        externalJobId: normalized.transcriptionId || job.externalJobId,
+        requestId: normalized.requestId || job.requestId,
+      }).where(and(eq(transcriptionJob.id, job.id), inArray(transcriptionJob.status, ['SENDING', 'SENT', 'PROCESSING']))).returning().get() ?? job
     }
 
     await this.storeArtifacts(job.id, normalized)

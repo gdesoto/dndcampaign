@@ -87,6 +87,8 @@ const discoverableEntry = {
 
 describe('campaign journal entry page', () => {
   const formStubs = {
+    // These page tests exercise journal behavior, not the Markdown parser.
+    MDC: { props: ['value'], template: '<article>{{ value }}</article>' },
     UTooltip: { template: '<span><slot /></span>' },
     USelect: {
       props: ['modelValue'],
@@ -157,7 +159,7 @@ describe('campaign journal entry page', () => {
   it('previews unsaved content without saving the entry', async () => {
     mockGetEntry.mockResolvedValue({ ...discoverableEntry, isDiscoverable: false })
     const wrapper = await mountSuspended(JournalEntryPage, {
-      global: { stubs: { ...formStubs, MDC: { props: ['value'], template: '<article>{{ value }}</article>' } } },
+      global: { stubs: formStubs },
     })
     const viewTabs = wrapper.findComponent({ name: 'UTabs' })
     viewTabs.vm.$emit('update:modelValue', 'edit')

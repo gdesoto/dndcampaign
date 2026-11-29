@@ -31,6 +31,7 @@ export function useSessionWorkspaceViewModel(options: {
     transcriptDoc,
     summaryDoc,
     canWriteContent,
+    canAutomate,
     refreshWorkspace,
   } = resource
 
@@ -86,6 +87,26 @@ export function useSessionWorkspaceViewModel(options: {
     sessionId,
     summaryDoc,
   })
+
+  const automation = useSessionAutomation({
+    campaignId,
+    sessionId,
+    session,
+    refreshWorkspace,
+    refreshJobs: jobs.refresh,
+  })
+  const automationBusy = computed(() => recording.isUploading.value || automation.starting.value || automation.stopping.value
+    || automation.workflow.value?.status === 'RUNNING')
+  /** Uploads once; a failed automation start is retried against the stored recording. */
+  const uploadRecording = async () => {
+    const automate = automation.form.enabled && canAutomate.value
+    // Invalid automation settings must not upload media the user meant to process.
+    if (automate && (automationBusy.value || automation.validationError.value)) return
+    const prepared = automate ? automation.prepareRecordingStart('pending') : null
+    if (automate && !prepared) return
+    const created = await recording.uploadRecording()
+    if (created && prepared) await automation.startFromRecording(created.id, true, prepared)
+  }
 
   const summaryContent = toRef(summaryForm, 'content')
 
@@ -323,7 +344,8 @@ export function useSessionWorkspaceViewModel(options: {
     resource: reactive(resource),
     jobs: reactive(jobs),
     editor: reactive({ form, isSaving, saveError, isEditSessionOpen, openEditSession, saveSession }),
-    recording: reactive(recording),
+    recording: reactive({ ...recording, uploadRecording }),
+    automation: reactive({ ...automation, busy: automationBusy }),
     recap: reactive({ ...recapActions, recap, selectedRecapKind }),
     summary: reactive({
       ...summaryJobs,

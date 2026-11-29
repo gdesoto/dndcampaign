@@ -24,6 +24,11 @@ The existing webhook/synchronous completion path retains downloadable artifacts;
 users can apply a transcript or attach subtitle output to a recording. Switching
 the default model does not modify existing jobs or transcripts.
 
+The session recording upload can opt into [session automation](SessionJobs.md#optional-recording-workflow).
+That path requires segmented JSON so the resulting transcript retains its
+editable speaker labels and timing for the session document. The recording
+detail page continues to support standalone transcription and artifact import.
+
 See the [request schema](../shared/schemas/transcription.ts),
 [service](../server/services/transcription.service.ts),
 [OpenAPI contract](../public/openapi.json), and

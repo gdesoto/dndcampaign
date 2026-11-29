@@ -1,6 +1,7 @@
 import { getRequestHeader, readRawBody, isError } from 'h3'
 import { ok, apiError } from '#server/utils/http'
 import { TranscriptionService } from '#server/services/transcription.service'
+import { SessionAutomationService } from '#server/services/session-automation.service'
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig()
@@ -27,7 +28,8 @@ export default defineEventHandler(async (event) => {
     throw apiError(400, 'VALIDATION_ERROR', (error as Error).message)
   }
 
-  const job = await service.ingestWebhook(payload)
+  const job = await service.ingestWebhook(payload, Boolean(config.elevenlabs?.webhookSecret))
+  if (job) event.waitUntil(new SessionAutomationService().advanceForJob(job.id))
 
   return ok({ received: true, jobId: job?.id || null })
 })

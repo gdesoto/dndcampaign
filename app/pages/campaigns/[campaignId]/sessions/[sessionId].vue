@@ -14,7 +14,8 @@ const sessionId = ref(route.params.sessionId as string)
 const loadedResource = await useSessionWorkspace({ sessionId })
 const workspace = useSessionWorkspaceViewModel({ campaignId, sessionId, resource: loadedResource })
 provide(sessionWorkspaceKey, workspace)
-const { resource, editor, overview, navigation, summary, jobs } = workspace
+const { resource, editor, overview, navigation, summary, jobs, automation } = workspace
+const stepPath = (step: string) => `/campaigns/${campaignId.value}/sessions/${sessionId.value}/${step}`
 
 useUnsavedChanges(
   () => summary.summaryDirty,
@@ -65,6 +66,20 @@ useSeoMeta({
           color="error"
           description="Unable to load session jobs. Showing any previously loaded results."
           :actions="[{ label: 'Retry', onClick: () => jobs.refresh().catch(() => {}) }]"
+        />
+        <SessionAutomationStatus
+          :workflow="automation.workflow"
+          :unstarted-recording-id="automation.unstartedRecordingId"
+          :action-error="automation.actionError"
+          :load-error="Boolean(automation.loadError)"
+          :starting="automation.starting"
+          :stopping="automation.stopping"
+          :can-automate="resource.canAutomate"
+          :has-transcript="overview.hasTranscript"
+          :step-path="stepPath"
+          @stop="automation.stop"
+          @retry="automation.startFromRecording($event, true)"
+          @reload="automation.refresh"
         />
         <NuxtPage />
       </div>

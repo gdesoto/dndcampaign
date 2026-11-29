@@ -52,6 +52,12 @@ Refresh failures retain previous results. The endpoint reads ordered history
 and details for at most the two latest jobs. Generation and review are described
 in [SessionJobs.md](SessionJobs.md).
 
+The workspace also owns the latest recording automation status and its active
+refresh. The backend, not the active panel or browser, advances the automated
+chain. Leaving the workspace stops its client polling without stopping an
+already-started provider job. Refreshes use the existing document and session
+draft merge behavior.
+
 Private playback uses artifact stream URLs from loaded media identity. Panels
 derive playing/pending indicators from the global player's source, artifact URL,
 media kind, and actual state mirrored from the Video.js store. Its packaged skins

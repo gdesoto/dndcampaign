@@ -33,6 +33,7 @@ export async function useSessionWorkspace(options: UseSessionWorkspaceOptions) {
   const canWriteContent = computed(() => Boolean(access.value?.permissions.includes('content.write')))
   const canRunSummary = computed(() => Boolean(access.value?.permissions.includes('summary.run')))
   const canUploadRecording = computed(() => Boolean(access.value?.permissions.includes('recording.upload')))
+  const canAutomate = computed(() => Boolean(access.value?.permissions.includes('recording.transcribe')) && canRunSummary.value)
 
   return {
     session,
@@ -44,6 +45,7 @@ export async function useSessionWorkspace(options: UseSessionWorkspaceOptions) {
     canWriteContent,
     canRunSummary,
     canUploadRecording,
+    canAutomate,
     pending,
     error,
     refreshWorkspace,

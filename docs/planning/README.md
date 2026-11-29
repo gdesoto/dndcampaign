@@ -17,6 +17,8 @@ Coding and agent guidance lives in [AGENTS.md](../../AGENTS.md) and
   verification gaps, and build experiments.
 - [Code simplification plan](CodeSimplificationPlan.md): the open refactor queue
   and its completion history.
+- [Session recording automation](SessionRecordingAutomation.md): opt-in
+  recording-to-session workflow design and verification plan.
 
 ## Implementation history and references
 

@@ -1,6 +1,10 @@
 <script setup lang="ts">
-const { campaignId, resource, recording, recap, transcript, summary, suggestions, overview, openPlayer } = useSessionWorkspaceContext()
+const { campaignId, resource, recording, recap, transcript, summary, suggestions, overview, automation, openPlayer } = useSessionWorkspaceContext()
 const route = useRoute()
+// Confirmation actions must reject so the shared popover shows the failure.
+const automateRecording = async (recordingId: string) => {
+  if (!await automation.startFromRecording(recordingId)) throw new Error(automation.actionError || 'Unable to start automation.')
+}
 const currentStep = computed(() => typeof route.params.step === 'string' ? route.params.step : '')
 </script>
 
@@ -14,7 +18,8 @@ const currentStep = computed(() => typeof route.params.step === 'string' ? route
         :recordings="resource.recordings"
         :selected-file="recording.selectedFile"
         :selected-kind="recording.selectedKind"
-        :is-uploading="recording.isUploading"
+        :is-uploading="recording.isUploading || automation.starting"
+        :upload-disabled="resource.canAutomate && automation.form.enabled && (automation.busy || Boolean(automation.validationError))"
         :upload-error="recording.uploadError"
         :playback-error="recording.playbackError"
         :delete-error="recording.deleteError"
@@ -22,12 +27,23 @@ const currentStep = computed(() => typeof route.params.step === 'string' ? route
         :loading-recording-id="recording.loadingRecordingId"
         :playing-recording-id="recording.playingRecordingId"
         :delete-recording="resource.canUploadRecording ? recording.deleteRecording : undefined"
+        :automate-recording="resource.canAutomate && automation.form.enabled && !automation.busy && !automation.validationError ? automateRecording : undefined"
         @update:selected-file="recording.selectedFile = $event"
         @update:selected-kind="recording.selectedKind = $event"
         @upload-recording="resource.canUploadRecording && recording.uploadRecording()"
         @play-recording="recording.loadPlayback"
         @open-player="openPlayer"
-      />
+      >
+        <template v-if="resource.canAutomate" #upload-options>
+          <SessionAutomationOptions
+            :automation="automation"
+            start="recording"
+            :has-transcript="overview.hasTranscript"
+            :has-summary="overview.hasSummary"
+            :disabled="recording.isUploading || automation.starting"
+          />
+        </template>
+      </SessionRecordingsPanel>
     </div>
 
     <div v-else-if="currentStep === 'transcription'" class="space-y-4">
@@ -58,6 +74,24 @@ const currentStep = computed(() => typeof route.params.step === 'string' ? route
         @import-transcript="resource.canWriteContent && transcript.importTranscript()"
         @attach-subtitles="resource.canWriteContent && transcript.attachTranscriptToVideo()"
       />
+      <UCard v-if="resource.canAutomate && resource.transcriptDoc">
+        <template #header>
+          <h2 class="type-section">Continue automation</h2>
+          <p class="text-sm text-muted">Runs from the saved transcript, including your speaker edits.</p>
+        </template>
+        <SessionAutomationOptions
+          :automation="automation"
+          start="transcript"
+          :has-transcript="overview.hasTranscript"
+          :has-summary="overview.hasSummary"
+          :disabled="automation.busy"
+        />
+        <template #footer>
+          <UButton icon="i-lucide-play" :loading="automation.starting" :disabled="automation.busy" @click="automation.resumeFromTranscript">
+            Continue automation
+          </UButton>
+        </template>
+      </UCard>
     </div>
 
     <div v-else-if="currentStep === 'summary'" class="space-y-4">

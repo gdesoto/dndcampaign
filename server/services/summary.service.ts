@@ -16,6 +16,7 @@ import { n8nWebhookPayloadSchema } from '#shared/schemas/summarization'
 import type { Document, DocumentFormat} from '#server/db/schema'
 
 export type StartSummarizationInput = {
+  jobId?: string
   documentId: string
   userId: string
   webhookUrlOverride?: string
@@ -24,6 +25,7 @@ export type StartSummarizationInput = {
 }
 
 export type StartSuggestionGenerationInput = {
+  jobId?: string
   sessionId: string
   userId: string
   summaryJobId?: string
@@ -157,7 +159,7 @@ const getCallback = (config: ReturnType<typeof useRuntimeConfig>) => {
   }
 }
 
-const getMirroredSuggestionTrackingId = (summaryTrackingId: string) => `sugjob_${summaryTrackingId}`
+export const getMirroredSuggestionTrackingId = (summaryTrackingId: string) => `sugjob_${summaryTrackingId}`
 
 export class SummaryService {
   private documentService = new DocumentService()
@@ -198,6 +200,17 @@ export class SummaryService {
             summaryDocument: { with: { currentVersion: true } },
           } }).sync() ?? null)
       : null
+    if (input.jobId && input.summaryJobId) {
+      const content = resolveSummaryText((referencedJob?.meta as { summaryContent?: SummaryContent } | null)?.summaryContent).trim()
+      if (!content || !referencedJob) throw new Error('The automation summary result is missing')
+      return {
+        content,
+        hash: hashText(content),
+        source: 'SUMMARY_JOB_META',
+        summaryJobId: referencedJob.id,
+        summaryDocumentId: referencedJob.summaryDocumentId || undefined,
+      }
+    }
     if (referencedJob?.summaryDocument?.currentVersion?.content) {
       const content = referencedJob.summaryDocument.currentVersion.content.trim()
       return {
@@ -258,6 +271,7 @@ export class SummaryService {
       mode: 'sync' | 'async'
       payload: N8nRequestPayload | N8nSuggestionRequestPayload
       failureMessage: string
+      acceptResult?: boolean
     }
   ): Promise<SummaryJobResult> {
     try {
@@ -266,9 +280,9 @@ export class SummaryService {
         body: input.payload,
       })
 
-      if (input.mode === 'sync') {
+      if (input.mode === 'sync' || input.acceptResult) {
         const parsed = n8nWebhookPayloadSchema.safeParse(response)
-        if (parsed.success) {
+        if (parsed.success && parsed.data.trackingId === input.trackingId) {
           const handled = await this.handleSummaryResult({
             trackingId: input.trackingId,
             status: parsed.data.status,
@@ -282,16 +296,20 @@ export class SummaryService {
 
       db.update(summaryJobTable).set({
           status: 'SENT',
-        }).where(eq(summaryJobTable.id, input.jobId)).returning().get()!
+        }).where(and(eq(summaryJobTable.id, input.jobId), eq(summaryJobTable.status, 'QUEUED'))).returning().get()
 
       console.info('[summary] sent', { trackingId: input.trackingId, jobId: input.jobId })
 
       return { trackingId: input.trackingId }
     } catch (error) {
-      db.update(summaryJobTable).set({
+      const failed = db.update(summaryJobTable).set({
           status: 'FAILED',
           errorMessage: (error as Error & { message?: string }).message || input.failureMessage,
-        }).where(eq(summaryJobTable.id, input.jobId)).returning().get()!
+        }).where(and(eq(summaryJobTable.id, input.jobId), inArray(summaryJobTable.status, ['QUEUED', 'SENT', 'PROCESSING']))).returning().get()
+      if (!failed) {
+        const current = db.select().from(summaryJobTable).where(eq(summaryJobTable.id, input.jobId)).get()
+        if (current?.status === 'READY_FOR_REVIEW' || current?.status === 'APPLIED') return { trackingId: input.trackingId, summaryDocumentId: current.summaryDocumentId || undefined }
+      }
       console.info('[summary] failed', {
         trackingId: input.trackingId,
         jobId: input.jobId,
@@ -328,6 +346,7 @@ export class SummaryService {
     const { groupedGlossary, quests, milestones } = await this.loadCampaignContext(document.campaignId)
 
     const job = (db.insert(summaryJobTable).values({
+        ...(input.jobId ? { id: input.jobId } : {}),
         campaignId: document.campaignId,
         sessionId: document.sessionId || document.session.id,
         documentId: document.id,
@@ -384,6 +403,7 @@ export class SummaryService {
       mode: input.mode,
       payload,
       failureMessage: 'Summarization failed',
+      acceptResult: Boolean(input.jobId),
     })
   }
 
@@ -415,6 +435,7 @@ export class SummaryService {
     }
 
     const job = (db.insert(summaryJobTable).values({
+        ...(input.jobId ? { id: input.jobId } : {}),
         campaignId: session.campaignId,
         sessionId: session.id,
         documentId: baseDocument.id,
@@ -473,6 +494,7 @@ export class SummaryService {
       mode: input.mode,
       payload,
       failureMessage: 'Suggestion generation failed',
+      acceptResult: Boolean(input.jobId),
     })
   }
 
@@ -495,16 +517,17 @@ export class SummaryService {
     }
 
     if (payload.status === 'FAILED') {
+      const providerMessage = payload.meta?.errorMessage ?? payload.meta?.error
       const failed = (db.update(summaryJobTable).set({
           status: 'FAILED',
-          errorMessage: job.errorMessage || 'Summarization failed',
+          errorMessage: typeof providerMessage === 'string' ? providerMessage : job.errorMessage || 'Summarization failed',
           meta: payload.meta ? JSON.parse(JSON.stringify(payload.meta)) as JsonValue : job.meta || undefined,
         }).where(eq(summaryJobTable.id, job.id)).returning().get()!)
       console.info('[summary] webhook failed', { trackingId: payload.trackingId, jobId: job.id })
       return failed
     }
 
-    if (payload.status === 'PROCESSING' && !payload.summaryContent) {
+    if (payload.status === 'PROCESSING') {
       return (db.update(summaryJobTable).set({
           status: 'PROCESSING',
           meta: payload.meta ? JSON.parse(JSON.stringify(payload.meta)) as JsonValue : job.meta || undefined,

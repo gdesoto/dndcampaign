@@ -3,6 +3,7 @@ import { getRequestHeader, readBody } from 'h3'
 import { ok, apiError } from '#server/utils/http'
 import { n8nWebhookPayloadSchema } from '#shared/schemas/summarization'
 import { SummaryService } from '#server/services/summary.service'
+import { SessionAutomationService } from '#server/services/session-automation.service'
 
 const extractSecret = (event: H3Event) => {
   const headers = ['x-webhook-secret', 'x-n8n-webhook-secret']
@@ -32,6 +33,11 @@ export default defineEventHandler(async (event) => {
     throw apiError(400, 'VALIDATION_ERROR', 'Invalid webhook payload')
   }
 
+  const automation = new SessionAutomationService()
+  if (!expectedSecret && automation.requiresVerifiedSummaryCallback(parsed.data.trackingId)) {
+    throw apiError(401, 'UNAUTHORIZED', 'Automated summary callbacks require a verified n8n webhook secret.')
+  }
+
   const service = new SummaryService()
   const job = await service.handleSummaryResult({
     trackingId: parsed.data.trackingId,
@@ -40,6 +46,7 @@ export default defineEventHandler(async (event) => {
     suggestions: parsed.data.suggestions,
     meta: parsed.data.meta,
   })
+  if (job) event.waitUntil(automation.advanceForJob(job.id))
 
   console.info('[summary] webhook received', {
     trackingId: parsed.data.trackingId,

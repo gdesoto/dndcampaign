@@ -459,6 +459,30 @@ export const session = sqliteTable("Session", {
 ])
 export type Session = typeof session.$inferSelect
 
+export const sessionAutomation = sqliteTable("SessionAutomation", {
+  id: text("id").primaryKey().notNull().$defaultFn(() => randomUUID()),
+  sessionId: text("sessionId").notNull(),
+  userId: text("userId").notNull(),
+  recordingId: text("recordingId"),
+  status: text("status", { enum: ["RUNNING", "COMPLETED", "FAILED"] }).notNull(),
+  stage: text("stage", { enum: ["TRANSCRIPTION", "TRANSCRIPT", "SUMMARY", "SUGGESTIONS", "SESSION_DETAILS"] }).notNull(),
+  request: jsonColumn("request").notNull(),
+  transcriptionJobId: text("transcriptionJobId"),
+  summaryJobId: text("summaryJobId"),
+  suggestionJobId: text("suggestionJobId"),
+  transcriptRevision: text("transcriptRevision"),
+  summaryRevision: text("summaryRevision"),
+  originalTitle: text("originalTitle").notNull(),
+  originalNotes: text("originalNotes"),
+  errorMessage: text("errorMessage"),
+  updatedAt: dateTime("updatedAt").notNull().$defaultFn(() => new Date()).$onUpdate(() => new Date()),
+}, (table): SQLiteTableExtraConfigValue[] => [
+  uniqueIndex("SessionAutomation_sessionId_key").on(table.sessionId),
+  foreignKey({ columns: [table.sessionId], foreignColumns: [session.id], name: "SessionAutomation_sessionId_fkey" }).onUpdate("cascade").onDelete("cascade"),
+  foreignKey({ columns: [table.userId], foreignColumns: [user.id], name: "SessionAutomation_userId_fkey" }).onUpdate("cascade").onDelete("cascade"),
+])
+export type SessionAutomation = typeof sessionAutomation.$inferSelect
+
 export const campaignCalendarConfig = sqliteTable("CampaignCalendarConfig", {
   id: text("id").primaryKey().notNull().$defaultFn(() => randomUUID()),
   campaignId: text("campaignId").notNull(),

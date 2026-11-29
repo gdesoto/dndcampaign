@@ -70,6 +70,7 @@ beforeEach(() => {
       if (failRefresh) throw new Error('Offline')
       return workspaceResponse(url.split('/')[3]!)
     }
+    if (url.endsWith('/automation')) return null
     if (url.endsWith('/summaries/jobs')) {
       return { jobs: [], latestSummaryJob: null, latestSuggestionJob: null, latestSummarySuggestions: [], latestSuggestionSuggestions: [] }
     }
