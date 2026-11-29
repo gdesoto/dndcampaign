@@ -112,6 +112,8 @@ describe('session recording automation', () => {
     expect(automation.speakerLabel).toBe('DM (Morgan)')
     form.enabled = true
     await vi.waitFor(() => expect(automation.dmNameOptions).toEqual(['Morgan', 'Alex', 'Jamie']))
+    expect(wrapper!.text()).toContain('Use summary suggestions')
+    expect(wrapper!.text()).toContain('Only request them separately if omitted.')
 
     form.summarize = false
     await nextTick()

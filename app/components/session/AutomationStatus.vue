@@ -25,7 +25,7 @@ const stageLabels: Record<SessionAutomationStage, string> = {
   TRANSCRIPTION: 'Transcribing recording',
   TRANSCRIPT: 'Importing transcript',
   SUMMARY: 'Generating summary',
-  SUGGESTIONS: 'Generating suggestions',
+  SUGGESTIONS: 'Preparing suggestions',
   SESSION_DETAILS: 'Applying session title and notes',
 }
 const dismissedId = ref('')

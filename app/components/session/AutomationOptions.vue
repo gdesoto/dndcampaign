@@ -64,7 +64,8 @@ const speakerModes = [
         <UCheckbox
           v-model="form.generateSuggestions"
           :disabled="fromRecording && !form.summarize"
-          label="Generate suggestions"
+          label="Use summary suggestions"
+          description="Reuse suggestions returned with the summary. Only request them separately if omitted."
           class="ms-6"
         />
         <UCheckbox

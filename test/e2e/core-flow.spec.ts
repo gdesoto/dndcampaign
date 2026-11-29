@@ -70,7 +70,7 @@ test('login and navigate campaign, session, and transcript editor', async ({ pag
   await autoTranscribe.click()
   await expect(autoTranscribe).toBeChecked()
   const generateSummary = page.getByRole('checkbox', { name: 'Generate and apply summary' })
-  const generateSuggestions = page.getByRole('checkbox', { name: 'Generate suggestions' })
+  const generateSuggestions = page.getByRole('checkbox', { name: 'Use summary suggestions' })
   const applyDetails = page.getByRole('checkbox', { name: 'Apply suggested session title and notes' })
   await expect(generateSummary).toBeChecked()
   await page.getByRole('radio', { name: 'Keep original labels' }).click()

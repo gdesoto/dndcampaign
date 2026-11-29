@@ -23,6 +23,9 @@ explicitly. After saving manual transcript changes, an editor can start the
 remaining summary and suggestion steps without uploading or transcribing again.
 Automated suggestion application never applies quest, milestone, glossary, or
 other campaign entity changes. Those proposals remain available for review.
+Automation reuses suggestions returned by the summary job, including an explicit
+empty suggestion result. A separate suggestion request is made only when the
+summary response omits the suggestion data and the suggestion step is enabled.
 
 The latest automation status is stored with the session. Provider job
 associations allow the server to continue after the editor navigates away.

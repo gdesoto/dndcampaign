@@ -536,7 +536,7 @@ export class SummaryService {
 
     const suggestionInputs = flattenSuggestions(payload.suggestions)
     const shouldMirrorIntoSuggestionJob =
-      job.kind === 'SUMMARY_GENERATION' && suggestionInputs.length > 0
+      job.kind === 'SUMMARY_GENERATION' && payload.suggestions !== undefined
     const mirroredTrackingId = getMirroredSuggestionTrackingId(job.trackingId)
 
     db.transaction((tx) => {
@@ -591,7 +591,7 @@ export class SummaryService {
           } }).returning().get()!)
 
         tx.delete(summarySuggestionTable).where(eq(summarySuggestionTable.summaryJobId, mirroredJob.id)).run()
-        tx.insert(summarySuggestionTable).values(suggestionInputs.map((entry) => ({
+        if (suggestionInputs.length) tx.insert(summarySuggestionTable).values(suggestionInputs.map((entry) => ({
             summaryJobId: mirroredJob.id,
             entityType: entry.entityType,
             action: entry.action,

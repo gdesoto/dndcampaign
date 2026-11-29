@@ -194,6 +194,19 @@ describe('session recording automation', () => {
     expect(harness.convert).toHaveBeenCalledTimes(1)
   })
 
+  it('does not request suggestions again when the summary explicitly returns an empty result', async () => {
+    await saveTranscript()
+    harness.fetch.mockImplementationOnce(async (_url, { body }) => ({
+      trackingId: body.trackingId, summaryContent: 'Nothing to suggest', suggestions: { quests: [], milestones: [] },
+    }))
+    start({ ...remaining, applySessionDetails: false })
+    await service.advance(session.id)
+    expect(service.get(session.id)).toMatchObject({ status: 'COMPLETED', stage: 'SUGGESTIONS' })
+    expect(job('SUGGESTION_GENERATION').id).toBe(workflow().suggestionJobId)
+    expect(db.select().from(tables.summarySuggestion).all()).toEqual([])
+    expect(harness.fetch).toHaveBeenCalledTimes(1)
+  })
+
   it('persists provider and document-conflict failures without overwriting manual work or resubmitting jobs', async () => {
     await saveTranscript('Original transcript')
     start(request())
