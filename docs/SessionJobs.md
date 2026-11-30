@@ -19,6 +19,11 @@ action, independent of the upload automation switch. Only Start automation
 submits the selected request.
 Speaker labels can be left unchanged, or `speaker_0` can be labeled as the DM
 (with a selected or custom name) and other identified speakers as `Player`.
+Automatic labeling stores two consecutive transcript versions atomically: the
+original speaker IDs (`ELEVENLABS_IMPORT`) and the labeled result
+(`SPEAKER_LABELING`). The labeled version becomes current and feeds the summary;
+the original version can be restored directly from document history. Preserving
+speaker labels stores only one transcript version.
 
 Each downstream choice requires the preceding step. Choosing to preserve speaker
 labels turns the downstream choices off by default; an editor may enable them

@@ -244,7 +244,7 @@ describe('session recording automation', () => {
     expect((button('Upload recording').element as HTMLButtonElement).disabled).toBe(true)
     await workspace.recording.uploadRecording()
     expect(calls('POST', '/recordings')).toHaveLength(0)
-    expect(wrapper!.text()).toContain('Saves a new transcript version')
+    expect(wrapper!.text()).toContain('Saves original and labeled transcript versions')
 
     await useRouter().push('/campaigns/c1/sessions/s1/transcription')
     await flushPromises()

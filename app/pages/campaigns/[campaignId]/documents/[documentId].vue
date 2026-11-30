@@ -23,6 +23,10 @@ type DocumentVersionDetail = {
 
 type DocumentVersionListItem = Omit<DocumentVersionDetail, 'content'>
 
+const versionSourceLabel = (source: string) => source === 'SPEAKER_LABELING'
+  ? 'Automatic speaker labeling'
+  : source === 'ELEVENLABS_IMPORT' ? 'ElevenLabs import' : source
+
 type DocumentDetail = {
   id: string
   type: 'TRANSCRIPT' | 'SUMMARY' | 'NOTES'
@@ -1698,7 +1702,7 @@ const { confirmDiscard } = useUnsavedChanges(() => !deleted.value && documentDir
                       <UBadge v-if="document?.currentVersionId === version.id" color="primary" variant="subtle" size="xs">Current</UBadge>
                     </div>
                     <p class="text-xs text-muted">
-                      {{ formatDateTime(version.createdAt) }} - {{ version.source }}
+                      {{ formatDateTime(version.createdAt) }} - {{ versionSourceLabel(version.source) }}
                     </p>
                   </div>
                   <UButton
@@ -1780,7 +1784,7 @@ const { confirmDiscard } = useUnsavedChanges(() => !deleted.value && documentDir
                 <div>
                   <p class="font-semibold">Version {{ version.versionNumber }}</p>
                   <p class="text-xs text-muted">
-                    {{ formatDateTime(version.createdAt) }} - {{ version.source }}
+                    {{ formatDateTime(version.createdAt) }} - {{ versionSourceLabel(version.source) }}
                   </p>
                 </div>
                 <UButton

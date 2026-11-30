@@ -1,7 +1,7 @@
 import { resolve } from 'node:path'
 import { Readable } from 'node:stream'
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
-import { and, eq } from 'drizzle-orm'
+import { and, asc, eq } from 'drizzle-orm'
 import { useRuntimeConfig } from '#app'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDatabase, type Database } from '../../server/db/connection'
@@ -134,7 +134,15 @@ describe('session recording automation', () => {
     expect(service.get(session.id)).toMatchObject({ status: 'RUNNING', stage: 'SUMMARY' })
     const transcriptionId = workflow().transcriptionJobId!
     expect(db.select().from(tables.transcriptionJob).get()).toMatchObject({ id: transcriptionId, status: 'COMPLETED' })
-    expect(document('TRANSCRIPT')).toMatchObject({ recordingId: 'recording', currentVersion: { source: 'ELEVENLABS_IMPORT' } })
+    const transcript = document('TRANSCRIPT')!
+    expect(transcript).toMatchObject({ recordingId: 'recording', currentVersion: { source: 'SPEAKER_LABELING', versionNumber: 2 } })
+    const versions = await new DocumentService().listVersions(transcript.id, { includeContent: true })
+    expect(versions.map(({ versionNumber, source }) => ({ versionNumber, source }))).toEqual([
+      { versionNumber: 2, source: 'SPEAKER_LABELING' }, { versionNumber: 1, source: 'ELEVENLABS_IMPORT' },
+    ])
+    const original = db.select().from(tables.documentVersion).where(eq(tables.documentVersion.id, versions[1]!.id)).get()!
+    expect(parseTranscriptSegments(original.content).map(segment => segment.speaker)).toEqual(['speaker_0', 'speaker_1', 'speaker_2'])
+    expect(transcript.currentVersionId).toBe(versions[0]!.id)
     expect(parseTranscriptSegments(document('TRANSCRIPT')!.currentVersion!.content)).toMatchObject([
       { speaker: 'DM (Alex)', startMs: 0, endMs: 2000 }, { speaker: 'Player', startMs: 2000 }, { speaker: 'Player', endMs: 5000 },
     ])
@@ -169,6 +177,8 @@ describe('session recording automation', () => {
     expect(db.select().from(tables.documentVersion).all()).toEqual(before)
     expect(harness.convert).toHaveBeenCalledTimes(1)
     expect(harness.fetch).toHaveBeenCalledTimes(1)
+    const restored = await new DocumentService().restoreVersion(transcript.id, versions[1]!.id)
+    expect(parseTranscriptSegments(restored.currentVersion!.content).map(segment => segment.speaker)).toEqual(['speaker_0', 'speaker_1', 'speaker_2'])
   })
 
   it('preserves original speakers and permits resuming from a separately edited transcript with synchronous summary and suggestion responses', async () => {
@@ -178,6 +188,7 @@ describe('session recording automation', () => {
     expect(service.get(session.id)).toMatchObject({ status: 'COMPLETED', stage: 'TRANSCRIPT' })
     const segments = parseTranscriptSegments(document('TRANSCRIPT')!.currentVersion!.content)
     expect(segments.map(segment => segment.speaker)).toEqual(['speaker_0', 'speaker_1', 'speaker_2'])
+    expect(await new DocumentService().listVersions(document('TRANSCRIPT')!.id)).toHaveLength(1)
     expect(harness.fetch).not.toHaveBeenCalled()
     segments[0]!.speaker = 'Manually labeled DM'
     await saveTranscript(serializeTranscriptSegments(segments))
@@ -262,6 +273,7 @@ describe('session recording automation', () => {
   })
 
   it('uses a direct transcription result without a verified webhook, then reports configuration and terminal provider failures at the correct stage', async () => {
+    const existing = await saveTranscript('Existing session transcript')
     harness.config.elevenlabs.webhookSecret = ''
     harness.config.n8n.webhookSecret = ''
     harness.convert.mockResolvedValueOnce({ transcriptionId: 'sync-external', additionalFormats: [{ requestedFormat: 'segmented_json', content: rawTranscript }] })
@@ -274,6 +286,12 @@ describe('session recording automation', () => {
     expect(service.get(session.id)).toMatchObject({ status: 'COMPLETED', stage: 'TRANSCRIPT' })
     expect(harness.fetch).not.toHaveBeenCalled()
     const saved = document('TRANSCRIPT')!.currentVersion!
+    const versions = db.select().from(tables.documentVersion).where(eq(tables.documentVersion.documentId, existing.id)).orderBy(asc(tables.documentVersion.versionNumber)).all()
+    expect(versions.map(({ versionNumber, source }) => ({ versionNumber, source }))).toEqual([
+      { versionNumber: 1, source: 'USER_EDIT' }, { versionNumber: 2, source: 'ELEVENLABS_IMPORT' }, { versionNumber: 3, source: 'SPEAKER_LABELING' },
+    ])
+    expect(versions[0]!.content).toBe('Existing session transcript')
+    expect(saved.id).toBe(versions[2]!.id)
 
     harness.config.elevenlabs.webhookSecret = 'eleven-secret'
     start(request({ summarize: false, generateSuggestions: false, applySessionDetails: false }))

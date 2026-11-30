@@ -256,6 +256,7 @@ export class TranscriptionService {
     const adapter = getStorageAdapter()
     const { stream } = await adapter.getObject(selected.artifact.storageKey)
     let content = (await streamToBuffer(stream)).toString('utf-8')
+    let originalContent: string | undefined
     if (input.speakerLabel !== undefined) {
       if (selected.format !== 'SEGMENTED_JSON' || !isSegmentedTranscript(content)) {
         throw apiError(400, 'VALIDATION_ERROR', 'The returned transcript is not valid segmented JSON.')
@@ -264,12 +265,17 @@ export class TranscriptionService {
       if (!segments.some(segment => segment.text.trim())) {
         throw apiError(400, 'VALIDATION_ERROR', 'The returned transcript has no speech segments.')
       }
-      content = serializeTranscriptSegments(segments.map(segment => ({
-        ...segment,
-        speaker: input.speakerLabel && segment.speaker
-          ? segment.speaker === 'speaker_0' ? input.speakerLabel : 'Player'
-          : segment.speaker,
-      })))
+      content = serializeTranscriptSegments(segments)
+      const speakerLabel = input.speakerLabel
+      if (speakerLabel) {
+        originalContent = content
+        content = serializeTranscriptSegments(segments.map(segment => ({
+          ...segment,
+          speaker: segment.speaker
+            ? segment.speaker === 'speaker_0' ? speakerLabel : 'Player'
+            : segment.speaker,
+        })))
+      }
     }
     input.beforeApply?.()
     const title = input.job.recording.session.title
@@ -285,7 +291,8 @@ export class TranscriptionService {
         title,
         content,
         format: 'PLAINTEXT',
-        source: 'ELEVENLABS_IMPORT',
+        source: originalContent === undefined ? 'ELEVENLABS_IMPORT' : 'SPEAKER_LABELING',
+        ...(originalContent === undefined ? {} : { previousVersion: { content: originalContent, source: 'ELEVENLABS_IMPORT' } }),
         createdByUserId: input.createdByUserId,
       }
     )

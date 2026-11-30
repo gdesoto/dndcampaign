@@ -1,29 +1,44 @@
 import { and, desc, eq } from 'drizzle-orm'
-import { db } from '#server/db/client'
+import { db, type Database } from '#server/db/client'
 import { document, documentVersion } from '#server/db/schema'
 import type { DocumentFormat, DocumentSource, DocumentType } from '#server/db/schema'
 
-type CreateDocumentInput = {
+type VersionInput = {
+  content: string
+  format: DocumentFormat
+  source: DocumentSource
+  createdByUserId?: string | null
+  previousVersion?: { content: string; source: DocumentSource }
+}
+
+type CreateDocumentInput = VersionInput & {
   campaignId: string
   sessionId?: string | null
   recordingId?: string | null
   type: DocumentType
   title: string
-  content: string
-  format: DocumentFormat
-  source: DocumentSource
-  createdByUserId?: string | null
 }
 
-type UpdateDocumentInput = {
+type UpdateDocumentInput = VersionInput & {
   documentId: string
-  content: string
-  format: DocumentFormat
-  source: DocumentSource
-  createdByUserId?: string | null
 }
 
 type UpsertForSessionInput = Omit<CreateDocumentInput, 'sessionId' | 'type'>
+
+function saveVersions(tx: Pick<Database, 'insert' | 'update'>, documentId: string, input: VersionInput, versionNumber: number) {
+  const versions = input.previousVersion ? [input.previousVersion, input] : [input]
+  const saved = tx.insert(documentVersion).values(versions.map(({ content, source }, index) => ({
+    documentId,
+    versionNumber: versionNumber + index,
+    content,
+    format: input.format,
+    source,
+    createdByUserId: input.createdByUserId || null,
+  }))).returning().all()
+  const version = saved.find(item => item.versionNumber === versionNumber + versions.length - 1)!
+  const updated = tx.update(document).set({ currentVersionId: version.id }).where(eq(document.id, documentId)).returning().get()!
+  return { ...updated, currentVersion: version }
+}
 
 export class DocumentService {
   async createDocument(input: CreateDocumentInput) {
@@ -35,16 +50,7 @@ export class DocumentService {
         type: input.type,
         title: input.title,
       }).returning().get()!
-      const version = tx.insert(documentVersion).values({
-        documentId: created.id,
-        versionNumber: 1,
-        content: input.content,
-        format: input.format,
-        source: input.source,
-        createdByUserId: input.createdByUserId || null,
-      }).returning().get()!
-      const updated = tx.update(document).set({ currentVersionId: version.id }).where(eq(document.id, created.id)).returning().get()!
-      return { ...updated, currentVersion: version }
+      return saveVersions(tx, created.id, input, 1)
     }, { behavior: 'immediate' })
   }
 
@@ -52,22 +58,13 @@ export class DocumentService {
     return db.transaction((tx) => {
       const latest = tx.select({ versionNumber: documentVersion.versionNumber }).from(documentVersion)
         .where(eq(documentVersion.documentId, input.documentId)).orderBy(desc(documentVersion.versionNumber)).get()
-      const version = tx.insert(documentVersion).values({
-        documentId: input.documentId,
-        versionNumber: latest ? latest.versionNumber + 1 : 1,
-        content: input.content,
-        format: input.format,
-        source: input.source,
-        createdByUserId: input.createdByUserId || null,
-      }).returning().get()!
-      const updated = tx.update(document).set({ currentVersionId: version.id }).where(eq(document.id, input.documentId)).returning().get()!
-      return { ...updated, currentVersion: version }
+      return saveVersions(tx, input.documentId, input, latest ? latest.versionNumber + 1 : 1)
     }, { behavior: 'immediate' })
   }
 
   async upsertForSession(sessionId: string, type: DocumentType, input: UpsertForSessionInput) {
     const existing = db.select().from(document).where(and(eq(document.sessionId, sessionId), eq(document.type, type))).get()
-    if (existing) return this.updateDocument({ documentId: existing.id, content: input.content, format: input.format, source: input.source, createdByUserId: input.createdByUserId })
+    if (existing) return this.updateDocument({ documentId: existing.id, ...input })
     return this.createDocument({ ...input, sessionId, type })
   }
 

@@ -114,7 +114,7 @@ export type DocumentType = (typeof DocumentType)[keyof typeof DocumentType]
 export const DocumentFormat = { MARKDOWN: "MARKDOWN", PLAINTEXT: "PLAINTEXT" } as const
 export type DocumentFormat = (typeof DocumentFormat)[keyof typeof DocumentFormat]
 
-export const DocumentSource = { USER_EDIT: "USER_EDIT", USER_IMPORT: "USER_IMPORT", SYSTEM_AUTOSAVE: "SYSTEM_AUTOSAVE", ELEVENLABS_IMPORT: "ELEVENLABS_IMPORT", N8N_IMPORT: "N8N_IMPORT" } as const
+export const DocumentSource = { USER_EDIT: "USER_EDIT", USER_IMPORT: "USER_IMPORT", SYSTEM_AUTOSAVE: "SYSTEM_AUTOSAVE", ELEVENLABS_IMPORT: "ELEVENLABS_IMPORT", SPEAKER_LABELING: "SPEAKER_LABELING", N8N_IMPORT: "N8N_IMPORT" } as const
 export type DocumentSource = (typeof DocumentSource)[keyof typeof DocumentSource]
 
 export const SummaryJobStatus = { QUEUED: "QUEUED", SENT: "SENT", PROCESSING: "PROCESSING", READY_FOR_REVIEW: "READY_FOR_REVIEW", APPLIED: "APPLIED", FAILED: "FAILED" } as const
@@ -1072,7 +1072,7 @@ export const documentVersion = sqliteTable("DocumentVersion", {
   versionNumber: integer("versionNumber").notNull(),
   content: text("content").notNull(),
   format: text("format", { enum: ["MARKDOWN", "PLAINTEXT"] }).notNull().default("MARKDOWN"),
-  source: text("source", { enum: ["USER_EDIT", "USER_IMPORT", "SYSTEM_AUTOSAVE", "ELEVENLABS_IMPORT", "N8N_IMPORT"] }).notNull().default("USER_EDIT"),
+  source: text("source", { enum: ["USER_EDIT", "USER_IMPORT", "SYSTEM_AUTOSAVE", "ELEVENLABS_IMPORT", "SPEAKER_LABELING", "N8N_IMPORT"] }).notNull().default("USER_EDIT"),
   createdByUserId: text("createdByUserId"),
   createdAt: dateTime("createdAt").notNull().default(sql`(CAST(unixepoch('subsec') * 1000 AS INTEGER))`),
 }, (table): SQLiteTableExtraConfigValue[] => [

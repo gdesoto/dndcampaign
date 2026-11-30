@@ -19735,7 +19735,7 @@
         "description": "When diarize is true, provide exactly one of numSpeakers or diarizationThreshold."
       },
       "SessionAutomationStartRequest": {
-        "description": "All dependent steps must be selected in order: summary, use suggestions, apply session details. The generateSuggestions option reuses the summary's suggestion result (including an empty result) and requests suggestions separately only when the summary omits them. A null speakerLabel preserves original labels; a non-null label requires diarization and maps speaker_0 to that label and other speakers to Player.",
+        "description": "All dependent steps must be selected in order: summary, use suggestions, apply session details. The generateSuggestions option reuses the summary's suggestion result (including an empty result) and requests suggestions separately only when the summary omits them. A null speakerLabel preserves original labels in one transcript version; a non-null label requires diarization, stores the original speaker IDs as an ELEVENLABS_IMPORT version, then makes the SPEAKER_LABELING version current with speaker_0 mapped to that label and other speakers to Player.",
         "oneOf": [
           {
             "type": "object",

@@ -86,7 +86,7 @@ const speakerModes = [
       </fieldset>
 
       <p v-if="(fromRecording && hasTranscript) || ((!fromRecording || form.summarize) && hasSummary)" class="text-sm text-muted">
-        Saves a new {{ [fromRecording && hasTranscript && 'transcript', (!fromRecording || form.summarize) && hasSummary && 'summary'].filter(Boolean).join(' and ') }} version; earlier versions stay in history.
+        Saves {{ [fromRecording && hasTranscript && (form.speakerMode === 'none' ? 'a new transcript version' : 'original and labeled transcript versions'), (!fromRecording || form.summarize) && hasSummary && 'a new summary version'].filter(Boolean).join(' and ') }}; earlier versions stay in history.
       </p>
 
       <p v-if="fromRecording && automation.validationError && (form.speakerMode !== 'custom' || form.customLabel.trim())" class="text-sm text-error">{{ automation.validationError }}</p>
