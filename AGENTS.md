@@ -5,6 +5,20 @@ Source of truth for agent guidance in this repo. `CLAUDE.md` points here and add
 ## Overview
 DND Campaign (DM Vault) is a Nuxt 4 web app for running tabletop campaigns: campaigns, sessions, journal, glossary, quests, milestones, characters, encounters, encounter maps, world maps, calendar, recordings, and public campaign pages. The backend is Nuxt server routes plus Drizzle ORM and better-sqlite3 on SQLite. Recordings and artifacts go through a storage abstraction (local by default) and stream with HTTP range support.
 
+## Agent skills
+
+### Issue tracker
+
+Issues and specs are tracked in GitHub Issues. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Use the default five canonical triage labels. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+This repository uses a single-context domain documentation layout. See `docs/agents/domain.md`.
+
 ## Where things live
 - `app/` — pages, components, composables, layouts. No `stores/` directory; state lives in composables.
 - `server/api/` — thin route handlers. `server/services/` — business logic. `server/utils/` — auth, validation, http, multipart helpers. `server/error-handler.ts` — API error envelope.
