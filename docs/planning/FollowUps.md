@@ -74,6 +74,27 @@ during this review.
 | User management | SSO, a decision on required email verification, and broader activity analytics. Current DAU/WAU use `User.lastLoginAt`. |
 | Transcript editor | Merge/split segments, waveform display, playback/search shortcuts, low-confidence highlighting, and forced alignment. Bulk speaker/selection tools, filters, Undo/Redo, confidence values, and seeking already exist. |
 
+## Domain follow-ups
+
+Ideas raised while establishing the [project glossary](../../GLOSSARY.md).
+These are proposed directions, not implemented behavior or approved designs.
+
+- **Milestone parents:** Associate milestones with the endeavor whose progress
+  they measure. Explore a polymorphic parent relationship supporting campaign,
+  character, and quest progress; currently milestones belong to a campaign only.
+  Determine ownership, visibility, and whether multiple parents are meaningful
+  before choosing the model.
+- **Campaign items and discoveries:** Revisit discoverable journal entries as
+  part of a broader campaign item concept, including in-world notes/handouts,
+  weapons, magical rings, and other items. Distinguish item reference knowledge
+  in the Campaign Glossary from individual possessable items and character
+  inventory. Explore how discovery, custody, sharing, and approved item requests
+  connect; approval currently records a decision without granting an item.
+- **Session Description:** Consider renaming the current concise Session Notes
+  field to Session Description in user-facing terminology, distinguishing it
+  from the substantive Summary and versioned notes documents. Review existing
+  API and automation contracts before changing names.
+
 ## Deployment verification carried forward
 
 The [Drizzle migration record](DrizzleMigrationPlan.md) closes the older
